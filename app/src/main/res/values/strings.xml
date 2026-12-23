@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AxiomOS Launcher</string>
+    <string name="notification_listener_label">AxiomOS Notification Center</string>
+</resources>

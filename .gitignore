@@ -1,0 +1,11 @@
+.gradle/
+build/
+app/build/
+rust/axiom_core/target/
+local.properties
+.idea/
+*.iml
+*.keystore
+*.jks
+.DS_Store
+__pycache__/

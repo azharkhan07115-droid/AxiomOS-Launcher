@@ -17,7 +17,10 @@ import kotlinx.coroutines.withContext
  * AxiomOS's built-in iOS 27 Device Settings Hub entry.
  */
 class AppRepository(private val context: Context) {
-    private val iconCache = LruCache<String, Bitmap>(160)
+    // Byte-capped LRU cache (~7 MB max) so 150+ installed apps stay silky without OOM pressure on 4 GB phones
+    private val iconCache = object : LruCache<String, Bitmap>(7 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    }
 
     suspend fun loadApps(badgeMap: Map<String, Int> = emptyMap()): List<AppEntry> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
@@ -44,7 +47,7 @@ class AppRepository(private val context: Context) {
                 val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
                 val category = classify(pkg, label, appInfo)
                 val bmp = iconCache.get(pkg) ?: runCatching {
-                    drawableToBitmap(info.loadIcon(pm), 144)
+                    drawableToBitmap(info.loadIcon(pm), 120)
                 }.getOrNull()?.also { iconCache.put(pkg, it) }
 
                 AppEntry(

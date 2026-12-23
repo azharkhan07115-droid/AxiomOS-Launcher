@@ -49,6 +49,7 @@ object DeviceController {
         am?.getMemoryInfo(memInfo)
         val ramTotalGb = memInfo.totalMem / 1_073_741_824f
         val ramUsedGb = (memInfo.totalMem - memInfo.availMem).coerceAtLeast(0L) / 1_073_741_824f
+        val isLowRam = isLowRamTier(memInfo.totalMem, am?.isLowRamDevice == true)
 
         val stat = runCatching { StatFs(Environment.getDataDirectory().path) }.getOrNull()
         val totalBytes = stat?.totalBytes ?: 0L
@@ -113,6 +114,7 @@ object DeviceController {
             batteryTempC = tempTenths / 10f,
             ramUsedGb = ramUsedGb,
             ramTotalGb = ramTotalGb,
+            isLowRamDevice = isLowRam,
             storageUsedGb = storageUsedGb,
             storageTotalGb = storageTotalGb,
             wifiEnabled = wifiEnabled || hasWifi,
@@ -130,6 +132,20 @@ object DeviceController {
             isDefaultLauncher = isHome,
             hasNotificationAccess = hasNotifAccess,
         )
+    }
+
+    /** Auto-activates Lite-Glass mode for <= 4.5 GB RAM or low-RAM Android Go/budget devices. */
+    fun isLowRamTier(totalMemBytes: Long, systemLowRamFlag: Boolean): Boolean {
+        return systemLowRamFlag || (totalMemBytes > 0L && totalMemBytes <= 4_831_838_208L) // 4.5 GiB
+    }
+
+    fun buildDefaultHomeIntent(context: Context): Intent {
+        val rm = context.getSystemService(RoleManager::class.java)
+        return if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+            rm.createRequestRoleIntent(RoleManager.ROLE_HOME)
+        } else {
+            Intent(Settings.ACTION_HOME_SETTINGS)
+        }
     }
 
     fun isPowerSaveMode(context: Context): Boolean {

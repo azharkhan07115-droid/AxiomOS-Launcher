@@ -35,6 +35,12 @@ class AxiomPreferences(private val context: Context) {
         val DOCK_PKGS = stringPreferencesKey("dock_pkgs")
         val HIDDEN_PKGS = stringSetPreferencesKey("hidden_pkgs")
         val WEATHER_CITY = stringPreferencesKey("weather_city")
+        val ANIMATED_WP = booleanPreferencesKey("animated_wp")
+        val LOW_RAM_LITE = booleanPreferencesKey("low_ram_lite")
+        val LOW_RAM_OVERRIDE = booleanPreferencesKey("low_ram_override")
+        val SHOW_CUSTOM_STATUS = booleanPreferencesKey("show_custom_status")
+        val DISMISSED_HOME_BANNER = booleanPreferencesKey("dismissed_home_banner")
+        val WIDGET_IDS = stringPreferencesKey("widget_ids")
     }
 
     val prefsFlow: Flow<AxiomPrefs> = context.axiomDataStore.data.map { p ->
@@ -44,6 +50,10 @@ class AxiomPreferences(private val context: Context) {
             swipeLayout = p[Keys.SWIPE_LAYOUT]?.let { runCatching { SwipeGestureLayout.valueOf(it) }.getOrNull() } ?: SwipeGestureLayout.IOS_27,
             wallpaperMode = p[Keys.WALLPAPER_MODE]?.let { runCatching { WallpaperMode.valueOf(it) }.getOrNull() } ?: WallpaperMode.ANIME_3D_GIF,
             customWallpaperUri = p[Keys.CUSTOM_WP_URI],
+            animatedWallpaper = p[Keys.ANIMATED_WP] ?: false,
+            lowRamLiteGlass = p[Keys.LOW_RAM_LITE] ?: false,
+            lowRamUserOverride = p[Keys.LOW_RAM_OVERRIDE] ?: false,
+            showCustomStatusBar = p[Keys.SHOW_CUSTOM_STATUS] ?: false,
             reduceTransparency = p[Keys.REDUCE_TRANSPARENCY] ?: false,
             increaseContrast = p[Keys.INCREASE_CONTRAST] ?: false,
             batteryAutoFrost = p[Keys.BATTERY_AUTO_FROST] ?: true,
@@ -54,6 +64,8 @@ class AxiomPreferences(private val context: Context) {
             dockPackages = p[Keys.DOCK_PKGS]?.split(",")?.filter { it.isNotBlank() } ?: emptyList(),
             hiddenPackages = p[Keys.HIDDEN_PKGS] ?: emptySet(),
             weatherCity = p[Keys.WEATHER_CITY] ?: "New Delhi",
+            dismissedHomeBanner = p[Keys.DISMISSED_HOME_BANNER] ?: false,
+            widgetIds = p[Keys.WIDGET_IDS]?.split(",")?.mapNotNull { it.toIntOrNull() } ?: emptyList(),
         )
     }
 
@@ -72,6 +84,34 @@ class AxiomPreferences(private val context: Context) {
     suspend fun setWallpaperMode(mode: WallpaperMode, customUri: String? = null) = context.axiomDataStore.edit {
         it[Keys.WALLPAPER_MODE] = mode.name
         if (customUri != null) it[Keys.CUSTOM_WP_URI] = customUri
+    }
+
+    suspend fun setAnimatedWallpaper(enabled: Boolean) = context.axiomDataStore.edit {
+        it[Keys.ANIMATED_WP] = enabled
+    }
+
+    suspend fun setLowRamLiteGlass(enabled: Boolean, userOverride: Boolean = true) = context.axiomDataStore.edit {
+        it[Keys.LOW_RAM_LITE] = enabled
+        it[Keys.LOW_RAM_OVERRIDE] = userOverride
+    }
+
+    suspend fun setShowCustomStatusBar(enabled: Boolean) = context.axiomDataStore.edit {
+        it[Keys.SHOW_CUSTOM_STATUS] = enabled
+    }
+
+    suspend fun setDismissedHomeBanner(dismissed: Boolean) = context.axiomDataStore.edit {
+        it[Keys.DISMISSED_HOME_BANNER] = dismissed
+    }
+
+    suspend fun addWidgetId(id: Int) = context.axiomDataStore.edit { p ->
+        val current = p[Keys.WIDGET_IDS]?.split(",")?.mapNotNull { it.toIntOrNull() }?.toMutableList() ?: mutableListOf()
+        if (id !in current) current.add(id)
+        p[Keys.WIDGET_IDS] = current.joinToString(",")
+    }
+
+    suspend fun removeWidgetId(id: Int) = context.axiomDataStore.edit { p ->
+        val current = p[Keys.WIDGET_IDS]?.split(",")?.mapNotNull { it.toIntOrNull() }?.filter { it != id }.orEmpty()
+        p[Keys.WIDGET_IDS] = current.joinToString(",")
     }
 
     suspend fun setReduceTransparency(enabled: Boolean) = context.axiomDataStore.edit {
@@ -99,7 +139,7 @@ class AxiomPreferences(private val context: Context) {
     }
 
     suspend fun setGridColumns(cols: Int) = context.axiomDataStore.edit {
-        it[Keys.GRID_COLUMNS] = cols.coerceIn(3, 6)
+        it[Keys.GRID_COLUMNS] = cols.coerceIn(4, 5)
     }
 
     suspend fun setWeatherCity(city: String) = context.axiomDataStore.edit {
@@ -112,6 +152,10 @@ class AxiomPreferences(private val context: Context) {
         it[Keys.HIDDEN_PKGS] = current
     }
 
+    suspend fun clearHiddenPackages() = context.axiomDataStore.edit {
+        it[Keys.HIDDEN_PKGS] = emptySet()
+    }
+
     /** Exports settings via Rust CRC32-framed RLE compression encoded as Base64. */
     fun exportCompressedPreset(prefs: AxiomPrefs): String {
         val json = JSONObject().apply {
@@ -119,6 +163,9 @@ class AxiomPreferences(private val context: Context) {
             put("iconStyle", prefs.iconStyle.name)
             put("swipeLayout", prefs.swipeLayout.name)
             put("wallpaperMode", prefs.wallpaperMode.name)
+            put("animatedWallpaper", prefs.animatedWallpaper)
+            put("lowRamLiteGlass", prefs.lowRamLiteGlass)
+            put("showCustomStatusBar", prefs.showCustomStatusBar)
             put("reduceTransparency", prefs.reduceTransparency)
             put("increaseContrast", prefs.increaseContrast)
             put("batteryAutoFrost", prefs.batteryAutoFrost)
@@ -141,12 +188,18 @@ class AxiomPreferences(private val context: Context) {
                 if (obj.has("iconStyle")) p[Keys.ICON_STYLE] = obj.getString("iconStyle")
                 if (obj.has("swipeLayout")) p[Keys.SWIPE_LAYOUT] = obj.getString("swipeLayout")
                 if (obj.has("wallpaperMode")) p[Keys.WALLPAPER_MODE] = obj.getString("wallpaperMode")
+                if (obj.has("animatedWallpaper")) p[Keys.ANIMATED_WP] = obj.getBoolean("animatedWallpaper")
+                if (obj.has("lowRamLiteGlass")) {
+                    p[Keys.LOW_RAM_LITE] = obj.getBoolean("lowRamLiteGlass")
+                    p[Keys.LOW_RAM_OVERRIDE] = true
+                }
+                if (obj.has("showCustomStatusBar")) p[Keys.SHOW_CUSTOM_STATUS] = obj.getBoolean("showCustomStatusBar")
                 if (obj.has("reduceTransparency")) p[Keys.REDUCE_TRANSPARENCY] = obj.getBoolean("reduceTransparency")
                 if (obj.has("increaseContrast")) p[Keys.INCREASE_CONTRAST] = obj.getBoolean("increaseContrast")
                 if (obj.has("batteryAutoFrost")) p[Keys.BATTERY_AUTO_FROST] = obj.getBoolean("batteryAutoFrost")
                 if (obj.has("gyroParallax")) p[Keys.GYRO_PARALLAX] = obj.getBoolean("gyroParallax")
                 if (obj.has("useIos26GyroGloss")) p[Keys.IOS26_GYRO_GLOSS] = obj.getBoolean("useIos26GyroGloss")
-                if (obj.has("gridColumns")) p[Keys.GRID_COLUMNS] = obj.getInt("gridColumns").coerceIn(3, 6)
+                if (obj.has("gridColumns")) p[Keys.GRID_COLUMNS] = obj.getInt("gridColumns").coerceIn(4, 5)
                 if (obj.has("weatherCity")) p[Keys.WEATHER_CITY] = obj.getString("weatherCity")
             }
             true

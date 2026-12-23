@@ -38,6 +38,10 @@ data class AxiomPrefs(
     val swipeLayout: SwipeGestureLayout = SwipeGestureLayout.IOS_27,
     val wallpaperMode: WallpaperMode = WallpaperMode.ANIME_3D_GIF,
     val customWallpaperUri: String? = null,
+    val animatedWallpaper: Boolean = false, // Static high-res WebP by default for zero-lag 4 GB RAM
+    val lowRamLiteGlass: Boolean = false,   // Auto-enabled when totalMem <= 4.5 GB or isLowRamDevice
+    val lowRamUserOverride: Boolean = false,
+    val showCustomStatusBar: Boolean = false, // OFF by default: uses Android's real status bar
     val reduceTransparency: Boolean = false,
     val increaseContrast: Boolean = false,
     val batteryAutoFrost: Boolean = true,
@@ -48,6 +52,8 @@ data class AxiomPrefs(
     val dockPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
     val weatherCity: String = "New Delhi",
+    val dismissedHomeBanner: Boolean = false,
+    val widgetIds: List<Int> = emptyList(),
 )
 
 @Immutable
@@ -71,6 +77,27 @@ data class FolderEntry(
 )
 
 @Immutable
+sealed interface HomeItem {
+    val id: String
+
+    @Immutable
+    data class AppSlot(val appKey: String) : HomeItem {
+        override val id: String get() = "app:$appKey"
+    }
+
+    @Immutable
+    data class FolderSlot(val folder: FolderEntry) : HomeItem {
+        override val id: String get() = "folder:${folder.id}"
+    }
+}
+
+@Immutable
+data class HomeLayoutState(
+    val pages: List<List<HomeItem>> = emptyList(),
+    val dockKeys: List<String> = emptyList(),
+)
+
+@Immutable
 data class NotificationItem(
     val key: String,
     val packageName: String,
@@ -84,10 +111,10 @@ data class NotificationItem(
 
 @Immutable
 data class MediaPlaybackState(
-    val title: String = "Afterglow",
-    val artist: String = "Axiom Radio",
+    val title: String = "Not Playing",
+    val artist: String = "Axiom Media",
     val isPlaying: Boolean = false,
-    val progress: Float = 0.42f,
+    val progress: Float = 0.0f,
     val artBitmap: Bitmap? = null,
     val isRealSession: Boolean = false,
 )
@@ -95,7 +122,7 @@ data class MediaPlaybackState(
 @Immutable
 data class WeatherState(
     val tempC: Int = 24,
-    val condition: String = "Partly cloudy",
+    val condition: String = "Clear",
     val city: String = "New Delhi",
     val isLive: Boolean = false,
 )
@@ -112,6 +139,7 @@ data class DeviceTelemetry(
     val batteryTempC: Float = 30.0f,
     val ramUsedGb: Float = 0f,
     val ramTotalGb: Float = 0f,
+    val isLowRamDevice: Boolean = false,
     val storageUsedGb: Float = 0f,
     val storageTotalGb: Float = 0f,
     val wifiEnabled: Boolean = true,

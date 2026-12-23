@@ -57,14 +57,15 @@ jobs:
       - name: Setup Gradle cache & build
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run unit tests, Lint & assemble Debug APK
+      - name: Run unit tests, Lint & assemble R8 Release APK
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug --stacktrace
+          ./gradlew testDebugUnitTest lintDebug assembleRelease --stacktrace
+          ls -lh app/build/outputs/apk/release/app-release.apk
 
-      - name: Upload AxiomOS-Launcher Debug APK artifact
+      - name: Upload AxiomOS-Launcher v2.0 R8 Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: AxiomOS-Launcher-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: AxiomOS-Launcher-v2-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30

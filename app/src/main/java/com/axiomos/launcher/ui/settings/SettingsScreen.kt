@@ -1,5 +1,8 @@
 package com.axiomos.launcher.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,14 +35,18 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Wifi
@@ -63,9 +69,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -84,22 +88,34 @@ import java.util.Locale
 
 private enum class SettingsTab { DEVICE, GLASS, DISPLAY, ABOUT }
 
+private data class SearchableRow(
+    val title: String,
+    val icon: ImageVector,
+    val badgeColor: Color,
+    val value: String,
+    val group: Int,
+    val onClick: () -> Unit,
+)
+
 /**
- * FULL iOS 27-Style *DEVICE* Settings App (AxiomOS Settings).
- * Covers real Android Device settings (Wi-Fi, Bluetooth, Mobile Network, Hotspot,
- * Notifications, Sounds, Focus, General/About Device, Display & Brightness, Battery,
- * Storage, Accessibility, Privacy & Security, Apps & Default Home) PLUS the
- * dedicated iOS 27 Liquid Glass Intensity Slider & 3D Anime Wallpaper controls!
+ * FULL iOS 27-Style *DEVICE* Settings Hub (AxiomOS Settings).
+ * Includes real live Search filtering, one-tap RoleManager default-home setup,
+ * 4 GB RAM Lite-Glass toggle, optional animated GIF wallpaper toggle, and zero deprecated APIs.
  */
 @Composable
 fun SettingsScreen(
     prefs: AxiomPrefs,
     telemetry: DeviceTelemetry,
     glassState: LiquidGlassState,
+    onRequestDefaultHome: () -> Unit,
     onIntensityChange: (Float) -> Unit,
     onIconStyleChange: (IconStyle) -> Unit,
     onSwipeLayoutChange: (SwipeGestureLayout) -> Unit,
+    onGridColumnsChange: (Int) -> Unit,
     onWallpaperModeChange: (WallpaperMode) -> Unit,
+    onAnimatedWallpaperChange: (Boolean) -> Unit,
+    onLowRamLiteGlassChange: (Boolean) -> Unit,
+    onShowCustomStatusBarChange: (Boolean) -> Unit,
     onPickCustomWallpaper: () -> Unit,
     onReduceTransparencyChange: (Boolean) -> Unit,
     onIncreaseContrastChange: (Boolean) -> Unit,
@@ -107,13 +123,14 @@ fun SettingsScreen(
     onGyroParallaxChange: (Boolean) -> Unit,
     onIos26GlossChange: (Boolean) -> Unit,
     onPerfHudChange: (Boolean) -> Unit,
+    onResetHomeLayout: () -> Unit,
+    onUnhideAllApps: () -> Unit,
     onExportBackup: () -> String,
     onOpenSpotlight: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     var activeTab by remember { mutableStateOf(SettingsTab.DEVICE) }
     var search by remember { mutableStateOf("") }
     var brightness by remember(telemetry.brightnessPercent) { mutableIntStateOf(telemetry.brightnessPercent) }
@@ -126,11 +143,72 @@ fun SettingsScreen(
         SettingsTab.ABOUT -> "About This Device"
     }
 
+    val deviceRows = remember(telemetry, prefs) {
+        listOf(
+            SearchableRow("Airplane Mode", Icons.Rounded.AirplanemodeActive, Color(0xFFFF9F0A), if (telemetry.airplaneMode) "On" else "Off", 0) {
+                DeviceController.openSettingsAction(context, Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+            },
+            SearchableRow("Wi-Fi", Icons.Rounded.Wifi, Color(0xFF0A84FF), telemetry.wifiLabel, 0) {
+                DeviceController.openSettingsAction(context, Settings.ACTION_WIFI_SETTINGS)
+            },
+            SearchableRow("Bluetooth", Icons.Rounded.Bluetooth, Color(0xFF0A84FF), if (telemetry.bluetoothEnabled) "On" else "Off", 0) {
+                DeviceController.openSettingsAction(context, Settings.ACTION_BLUETOOTH_SETTINGS)
+            },
+            SearchableRow("Mobile Network", Icons.Rounded.CellTower, Color(0xFF30D158), if (telemetry.cellularConnected) "Active" else "Off", 0) {
+                DeviceController.openSettingsAction(context, Settings.ACTION_DATA_ROAMING_SETTINGS)
+            },
+            SearchableRow("Personal Hotspot", Icons.Rounded.WifiTethering, Color(0xFF30D158), "", 0) {
+                DeviceController.openNfcOrHotspot(context)
+            },
+            SearchableRow("Notifications", Icons.Rounded.Notifications, Color(0xFFFF453A), if (telemetry.hasNotificationAccess) "Active" else "Setup", 1) {
+                DeviceController.openSettingsAction(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            },
+            SearchableRow("Sounds & Haptics", Icons.AutoMirrored.Rounded.VolumeUp, Color(0xFFFF375F), "${telemetry.volumePercent}%", 1) {
+                DeviceController.openVolumePanel(context)
+            },
+            SearchableRow("Focus / Do Not Disturb", Icons.Rounded.Bedtime, Color(0xFF5E5CE6), if (telemetry.dndEnabled) "On" else "Off", 1) {
+                DeviceController.openDndSettings(context)
+            },
+            SearchableRow("General & About Device", Icons.Rounded.Info, Color(0xFF8E8E93), "API ${telemetry.apiLevel}", 2) {
+                activeTab = SettingsTab.ABOUT
+            },
+            SearchableRow("Display, Brightness & Wallpaper", Icons.Rounded.WbSunny, Color(0xFF0A84FF), "${telemetry.brightnessPercent}%", 2) {
+                activeTab = SettingsTab.DISPLAY
+            },
+            SearchableRow("Liquid Glass & Performance", Icons.Rounded.AutoAwesome, Color(0xFFBF5AF2), if (glassState.lowRamMode) "Lite" else intensityLabel(prefs.glassIntensity), 2) {
+                activeTab = SettingsTab.GLASS
+            },
+            SearchableRow("Battery", Icons.Rounded.BatteryChargingFull, Color(0xFF30D158), "${telemetry.batteryPercent}%", 2) {
+                DeviceController.openSettingsAction(context, Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            },
+            SearchableRow("Storage", Icons.Rounded.Storage, Color(0xFF64D2FF), String.format(Locale.US, "%.0f / %.0f GB", telemetry.storageUsedGb, telemetry.storageTotalGb), 2) {
+                DeviceController.openSettingsAction(context, Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+            },
+            SearchableRow("Accessibility", Icons.Rounded.AccessibilityNew, Color(0xFF0A84FF), "", 2) {
+                DeviceController.openSettingsAction(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            },
+            SearchableRow("Privacy & Security", Icons.Rounded.Security, Color(0xFF0A84FF), "", 2) {
+                DeviceController.openSettingsAction(context, Settings.ACTION_PRIVACY_SETTINGS)
+            },
+            SearchableRow("Default Home Launcher", Icons.Rounded.Home, Color(0xFFFF9F0A), if (telemetry.isDefaultLauncher) "AxiomOS" else "Set", 2) {
+                onRequestDefaultHome()
+            },
+            SearchableRow("Open Full Android Settings", Icons.Rounded.Settings, Color(0xFF8E8E93), "", 2) {
+                DeviceController.openSettingsAction(context, Settings.ACTION_SETTINGS)
+            },
+        )
+    }
+
+    val filteredGroups = remember(deviceRows, search) {
+        val q = search.trim().lowercase()
+        val matching = if (q.isEmpty()) deviceRows else deviceRows.filter { it.title.lowercase().contains(q) }
+        matching.groupBy { it.group }.toSortedMap()
+    }
+
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Uniform iOS 27 Scroll-Edge Top Navigation Bar
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
@@ -176,147 +254,114 @@ fun SettingsScreen(
             }
 
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 16.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 when (activeTab) {
                     SettingsTab.DEVICE -> {
-                        // Real Device Hero Banner
-                        item {
-                            LiquidGlassSurface(
-                                state = glassState,
-                                shape = RoundedCornerShape(24.dp),
-                                modifier = Modifier.fillMaxWidth().clickable { activeTab = SettingsTab.ABOUT },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        if (search.isBlank()) {
+                            item {
+                                LiquidGlassSurface(
+                                    state = glassState,
+                                    shape = RoundedCornerShape(24.dp),
+                                    modifier = Modifier.fillMaxWidth().clickable { activeTab = SettingsTab.ABOUT },
                                 ) {
-                                    Box(
-                                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
-                                            .background(Brush.linearGradient(listOf(Color(0xFF4ADEDE), Color(0xFF4E65FF), Color(0xFFD65DB1)))),
-                                        contentAlignment = Alignment.Center,
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        Icon(Icons.Rounded.Settings, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                                        Box(
+                                            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp))
+                                                .background(Brush.linearGradient(listOf(Color(0xFF4ADEDE), Color(0xFF4E65FF), Color(0xFFD65DB1)))),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(Icons.Rounded.Settings, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("${telemetry.manufacturer} ${telemetry.model}".trim().ifBlank { "Android Device" }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("Android ${telemetry.androidVersion} • ${String.format(Locale.US, "%.1f GB RAM", telemetry.ramTotalGb)}", color = Color.White.copy(alpha = 0.68f), fontSize = 12.sp)
+                                        }
+                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.55f))
                                     }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("${telemetry.manufacturer} ${telemetry.model}".trim().ifBlank { "Android Device" }, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                                        Text("Android ${telemetry.androidVersion} (API ${telemetry.apiLevel}) • AxiomOS", color = Color.White.copy(alpha = 0.68f), fontSize = 12.sp)
+                                }
+                            }
+
+                            if (!telemetry.isDefaultLauncher) {
+                                item {
+                                    LiquidGlassSurface(
+                                        state = glassState,
+                                        shape = RoundedCornerShape(20.dp),
+                                        tintOverride = Color(0xFF1E52A8),
+                                        extraAlpha = 0.28f,
+                                        modifier = Modifier.fillMaxWidth().clickable(onClick = onRequestDefaultHome),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Icon(Icons.Rounded.Home, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Set AxiomOS as Default Home", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                                Text("Replace your stock launcher with one tap", color = Color.White.copy(alpha = 0.78f), fontSize = 11.5.sp)
+                                            }
+                                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White)
+                                        }
                                     }
-                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.55f))
                                 }
                             }
                         }
 
-                        // Connectivity Section (Real Android Device Settings)
-                        item {
-                            SettingsGroupCard(glassState) {
-                                DeviceSettingRow("Airplane Mode", Icons.Rounded.AirplanemodeActive, Color(0xFFFF9F0A), if (telemetry.airplaneMode) "On" else "Off") {
-                                    DeviceController.openSettingsAction(context, Settings.ACTION_AIRPLANE_MODE_SETTINGS)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Wi-Fi", Icons.Rounded.Wifi, Color(0xFF0A84FF), telemetry.wifiLabel) {
-                                    DeviceController.openSettingsAction(context, Settings.ACTION_WIFI_SETTINGS)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Bluetooth", Icons.Rounded.Bluetooth, Color(0xFF0A84FF), if (telemetry.bluetoothEnabled) "On" else "Off") {
-                                    DeviceController.openSettingsAction(context, Settings.ACTION_BLUETOOTH_SETTINGS)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Mobile Network", Icons.Rounded.CellTower, Color(0xFF30D158), if (telemetry.cellularConnected) "Active" else "Off") {
-                                    DeviceController.openSettingsAction(context, Settings.ACTION_DATA_ROAMING_SETTINGS)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Personal Hotspot", Icons.Rounded.WifiTethering, Color(0xFF30D158), "") {
-                                    DeviceController.openNfcOrHotspot(context)
+                        if (filteredGroups.isEmpty()) {
+                            item {
+                                SettingsGroupCard(glassState) {
+                                    Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                                        Text("No settings match \"$search\"", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                                    }
                                 }
                             }
-                        }
-
-                        // Alerts & Audio Section
-                        item {
-                            SettingsGroupCard(glassState) {
-                                DeviceSettingRow("Notifications", Icons.Rounded.Notifications, Color(0xFFFF453A), if (telemetry.hasNotificationAccess) "Active" else "Setup") {
-                                    DeviceController.openSettingsAction(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Sounds & Haptics", Icons.AutoMirrored.Rounded.VolumeUp, Color(0xFFFF375F), "${telemetry.volumePercent}%") {
-                                    DeviceController.openVolumePanel(context)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Focus / Do Not Disturb", Icons.Rounded.Bedtime, Color(0xFF5E5CE6), if (telemetry.dndEnabled) "On" else "Off") {
-                                    DeviceController.openDndSettings(context)
-                                }
-                            }
-                        }
-
-                        // Device Core Section (Real Android Hardware Settings)
-                        item {
-                            SettingsGroupCard(glassState) {
-                                DeviceSettingRow("General & About Device", Icons.Rounded.Info, Color(0xFF8E8E93), "API ${telemetry.apiLevel}") {
-                                    activeTab = SettingsTab.ABOUT
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Display, Brightness & Wallpaper", Icons.Rounded.WbSunny, Color(0xFF0A84FF), "${telemetry.brightnessPercent}%") {
-                                    activeTab = SettingsTab.DISPLAY
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Liquid Glass & AxiomOS", Icons.Rounded.AutoAwesome, Color(0xFFBF5AF2), intensityLabel(prefs.glassIntensity)) {
-                                    activeTab = SettingsTab.GLASS
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Battery", Icons.Rounded.BatteryChargingFull, Color(0xFF30D158), "${telemetry.batteryPercent}%") {
-                                    DeviceController.openSettingsAction(context, Settings.ACTION_BATTERY_SAVER_SETTINGS)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Storage", Icons.Rounded.Storage, Color(0xFF64D2FF), String.format(Locale.US, "%.0f / %.0f GB", telemetry.storageUsedGb, telemetry.storageTotalGb)) {
-                                    DeviceController.openSettingsAction(context, Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Accessibility", Icons.Rounded.AccessibilityNew, Color(0xFF0A84FF), "") {
-                                    DeviceController.openSettingsAction(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Privacy & Security", Icons.Rounded.Security, Color(0xFF0A84FF), "") {
-                                    DeviceController.openSettingsAction(context, Settings.ACTION_PRIVACY_SETTINGS)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Apps & Default Home", Icons.Rounded.Apps, Color(0xFFFF9F0A), if (telemetry.isDefaultLauncher) "AxiomOS" else "Set") {
-                                    DeviceController.requestDefaultLauncher(context)
-                                }
-                                GroupDivider()
-                                DeviceSettingRow("Open Full Android Settings", Icons.Rounded.Settings, Color(0xFF8E8E93), "") {
-                                    DeviceController.openSettingsAction(context, Settings.ACTION_SETTINGS)
+                        } else {
+                            filteredGroups.forEach { (_, rows) ->
+                                item {
+                                    SettingsGroupCard(glassState) {
+                                        rows.forEachIndexed { idx, r ->
+                                            DeviceSettingRow(r.title, r.icon, r.badgeColor, r.value, r.onClick)
+                                            if (idx < rows.lastIndex) GroupDivider()
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
 
                     SettingsTab.GLASS -> {
-                        // Live Preview Card (matches iOS 27 mockup!)
                         item {
-                            LiquidGlassSurface(state = glassState, shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
+                            LiquidGlassSurface(state = glassState, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
                                 Column(
-                                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     LiquidGlassSurface(state = glassState, shape = CircleShape) {
                                         Text(
-                                            text = "LiquidGlass 27 • ${intensityLabel(prefs.glassIntensity)}",
+                                            text = "LiquidGlass 27 • ${if (glassState.lowRamMode) "Lite-Glass (4 GB)" else intensityLabel(prefs.glassIntensity)}",
                                             color = Color.White,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                         )
                                     }
-                                    Text("frost 6 • refraction 0.7 • depth 30 • darkened rim", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                                    Text(
+                                        if (telemetry.isLowRamDevice) "Low-RAM device detected (≤ 4.5 GB) — Lite-Glass keeps scrolling fast"
+                                        else "Pre-blurred 1/8-res backdrop • Zero per-frame blur pass",
+                                        color = Color.White.copy(alpha = 0.65f),
+                                        fontSize = 11.sp,
+                                    )
                                 }
                             }
                         }
-                        // Signature iOS 27 Continuous Intensity Slider
                         item {
                             SettingsGroupCard(glassState) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -338,29 +383,12 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        // Icon Mode & Swipe Layout
                         item {
                             SettingsGroupCard(glassState) {
-                                DeviceSettingRow("Icon Style", Icons.Rounded.Palette, Color(0xFFBF5AF2), prefs.iconStyle.label) {
-                                    val next = IconStyle.entries[(prefs.iconStyle.ordinal + 1) % IconStyle.entries.size]
-                                    onIconStyleChange(next)
-                                }
+                                ToggleRow("Lite-Glass Mode (Best for 4 GB RAM)", glassState.lowRamMode, onLowRamLiteGlassChange)
                                 GroupDivider()
-                                DeviceSettingRow("Top-Edge Swipe Gestures", Icons.Rounded.Home, Color(0xFF0A84FF), prefs.swipeLayout.label) {
-                                    val next = if (prefs.swipeLayout == SwipeGestureLayout.IOS_27) SwipeGestureLayout.CLASSIC else SwipeGestureLayout.IOS_27
-                                    onSwipeLayoutChange(next)
-                                }
+                                ToggleRow("Show Custom Status Bar", prefs.showCustomStatusBar, onShowCustomStatusBarChange)
                                 GroupDivider()
-                                DeviceSettingRow("Backup Preset (Rust CRC32)", Icons.Rounded.CloudUpload, Color(0xFF30D158), "Copy") {
-                                    val code = onExportBackup()
-                                    clipboard.setText(AnnotatedString(code))
-                                    Toast.makeText(context, "AxiomOS preset copied!", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                        // Accessibility & Engine Toggles
-                        item {
-                            SettingsGroupCard(glassState) {
                                 ToggleRow("Reduce Transparency", prefs.reduceTransparency, onReduceTransparencyChange)
                                 GroupDivider()
                                 ToggleRow("Increase Contrast", prefs.increaseContrast, onIncreaseContrastChange)
@@ -372,6 +400,42 @@ fun SettingsScreen(
                                 ToggleRow("iOS 26 Gloss Compare", prefs.useIos26GyroGloss, onIos26GlossChange)
                                 GroupDivider()
                                 ToggleRow("Performance HUD", prefs.showPerfHud, onPerfHudChange)
+                            }
+                        }
+                        item {
+                            SettingsGroupCard(glassState) {
+                                DeviceSettingRow("Icon Style", Icons.Rounded.Palette, Color(0xFFBF5AF2), prefs.iconStyle.label) {
+                                    val next = IconStyle.entries[(prefs.iconStyle.ordinal + 1) % IconStyle.entries.size]
+                                    onIconStyleChange(next)
+                                }
+                                GroupDivider()
+                                DeviceSettingRow("Home Grid Columns", Icons.Rounded.GridView, Color(0xFF64D2FF), "${prefs.gridColumns} cols") {
+                                    onGridColumnsChange(if (prefs.gridColumns == 4) 5 else 4)
+                                }
+                                GroupDivider()
+                                DeviceSettingRow("Top-Edge Swipe Gestures", Icons.Rounded.Speed, Color(0xFF0A84FF), prefs.swipeLayout.label) {
+                                    val next = if (prefs.swipeLayout == SwipeGestureLayout.IOS_27) SwipeGestureLayout.CLASSIC else SwipeGestureLayout.IOS_27
+                                    onSwipeLayoutChange(next)
+                                }
+                                if (prefs.hiddenPackages.isNotEmpty()) {
+                                    GroupDivider()
+                                    DeviceSettingRow("Restore Hidden Apps", Icons.Rounded.Visibility, Color(0xFFFF9F0A), "${prefs.hiddenPackages.size}") {
+                                        onUnhideAllApps()
+                                        Toast.makeText(context, "Hidden apps restored!", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                GroupDivider()
+                                DeviceSettingRow("Reset Home Layout & Folders", Icons.Rounded.RestartAlt, Color(0xFFFF453A), "Reset") {
+                                    onResetHomeLayout()
+                                    Toast.makeText(context, "Home layout reset", Toast.LENGTH_SHORT).show()
+                                }
+                                GroupDivider()
+                                DeviceSettingRow("Backup Preset (Rust CRC32)", Icons.Rounded.CloudUpload, Color(0xFF30D158), "Copy") {
+                                    val code = onExportBackup()
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("AxiomOS Preset", code))
+                                    Toast.makeText(context, "AxiomOS preset copied!", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     }
@@ -409,9 +473,11 @@ fun SettingsScreen(
                         }
                         item {
                             SettingsGroupCard(glassState) {
-                                DeviceSettingRow("Default 3D Anime GIF Wallpaper", Icons.Rounded.Wallpaper, Color(0xFFFF6D9F), if (prefs.wallpaperMode == WallpaperMode.ANIME_3D_GIF) "Active" else "Use") {
+                                DeviceSettingRow("Default Anime Twilight Wallpaper", Icons.Rounded.Wallpaper, Color(0xFFFF6D9F), if (prefs.wallpaperMode == WallpaperMode.ANIME_3D_GIF) "Active" else "Use") {
                                     onWallpaperModeChange(WallpaperMode.ANIME_3D_GIF)
                                 }
+                                GroupDivider()
+                                ToggleRow("Animated GIF Mode (uses more RAM)", prefs.animatedWallpaper, onAnimatedWallpaperChange)
                                 GroupDivider()
                                 DeviceSettingRow("Choose Custom GIF / Photo", Icons.Rounded.Wallpaper, Color(0xFFBF5AF2), if (prefs.wallpaperMode == WallpaperMode.CUSTOM_URI) "Active" else "Pick") {
                                     onPickCustomWallpaper()
@@ -439,11 +505,15 @@ fun SettingsScreen(
                                 GroupDivider()
                                 InfoValueRow("Memory (RAM)", String.format(Locale.US, "%.1f / %.1f GB", telemetry.ramUsedGb, telemetry.ramTotalGb))
                                 GroupDivider()
+                                InfoValueRow("Performance Tier", if (telemetry.isLowRamDevice) "Lite-Glass (≤ 4.5 GB)" else "Standard")
+                                GroupDivider()
                                 InfoValueRow("Storage", String.format(Locale.US, "%.1f / %.1f GB", telemetry.storageUsedGb, telemetry.storageTotalGb))
                                 GroupDivider()
                                 InfoValueRow("Display", "${telemetry.screenResolution} @ ${telemetry.refreshRateHz} Hz")
                                 GroupDivider()
                                 InfoValueRow("Battery", "${telemetry.batteryPercent}% • ${telemetry.batteryTempC}°C")
+                                GroupDivider()
+                                InfoValueRow("Launcher Version", "AxiomOS 2.0.0")
                                 GroupDivider()
                                 InfoValueRow("Native Core", AxiomRustBridge.version())
                                 GroupDivider()
@@ -539,7 +609,7 @@ private fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(end = 10.dp))
         GlassToggleSwitch(checked = checked, onCheckedChange = onChange)
     }
 }

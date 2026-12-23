@@ -44,14 +44,13 @@ import com.axiomos.launcher.ui.theme.GlassHaptics
 import com.axiomos.launcher.ui.theme.HollowGlassClock27
 import com.axiomos.launcher.ui.theme.LiquidGlassState
 import com.axiomos.launcher.ui.theme.LiquidGlassSurface
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import com.axiomos.launcher.ui.theme.LiveClockState
 
 @Composable
 fun NotificationCenterScreen(
     notifications: List<NotificationItem>,
     hasListenerAccess: Boolean,
+    clock: LiveClockState,
     mediaState: MediaPlaybackState,
     glassState: LiquidGlassState,
     onMediaPrev: () -> Unit,
@@ -62,8 +61,6 @@ fun NotificationCenterScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
-    val timeText = remember { LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm")) }
-    val dateText = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM")) }
 
     Column(
         modifier = modifier
@@ -76,8 +73,8 @@ fun NotificationCenterScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(dateText, color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                HollowGlassClock27(timeText = timeText, glassState = glassState, fontSizeSp = 66f)
+                Text(clock.dateText, color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                HollowGlassClock27(timeText = clock.timeText, glassState = glassState, fontSizeSp = 66f)
             }
 
             Spacer(Modifier.height(14.dp))

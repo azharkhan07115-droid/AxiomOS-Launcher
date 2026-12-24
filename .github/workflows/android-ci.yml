@@ -63,9 +63,9 @@ jobs:
           ./gradlew testDebugUnitTest lintDebug assembleRelease --stacktrace
           ls -lh app/build/outputs/apk/release/app-release.apk
 
-      - name: Upload AxiomOS-Launcher v2.0 R8 Release APK
+      - name: Upload AxiomOS-Launcher v3.0 R8 Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: AxiomOS-Launcher-v2-release-apk
+          name: AxiomOS-Launcher-v3-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30

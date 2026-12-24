@@ -2,9 +2,11 @@ package com.axiomos.launcher.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,7 +60,6 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Storage
@@ -77,12 +79,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -108,18 +112,27 @@ import com.axiomos.launcher.data.MediaPlaybackState
 import com.axiomos.launcher.data.SwipeGestureLayout
 import com.axiomos.launcher.data.WeatherState
 import com.axiomos.launcher.system.AxiomWidgetHost
+import com.axiomos.launcher.ui.theme.AxiomMachinedSettingsIcon
+import com.axiomos.launcher.ui.theme.AxiomMediaDiscArt
+import com.axiomos.launcher.ui.theme.ContinuousSquircleShape
 import com.axiomos.launcher.ui.theme.GlassHaptics
 import com.axiomos.launcher.ui.theme.HollowGlassClock27
 import com.axiomos.launcher.ui.theme.LiquidGlassState
 import com.axiomos.launcher.ui.theme.LiquidGlassSurface
 import com.axiomos.launcher.ui.theme.LiveClockState
+import com.axiomos.launcher.ui.theme.PremiumTextShadow
+import com.axiomos.launcher.ui.theme.axiomPressScale
+import com.axiomos.launcher.ui.theme.createSquirclePath
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+private val AppSquircleShape = ContinuousSquircleShape(0.228f)
+private val MiniSquircleShape = ContinuousSquircleShape(0.24f)
 
 private sealed interface ContextMenuTarget {
     data class AppTarget(
         val app: AppEntry,
-        val pageIndex: Int, // -1 if dock or app library
+        val pageIndex: Int,
         val itemIndex: Int,
         val isDock: Boolean = false,
         val insideFolderId: String? = null,
@@ -133,11 +146,12 @@ private sealed interface ContextMenuTarget {
 }
 
 /**
- * REAL Daily-Driver Paginated iOS 27 Home Screen:
- * - Page 0: Today View with Weather, Device Telemetry & real Android `AppWidgetHost` widgets
- * - Page 1: Main Home Page (Live ticking clock, Weather, Media Capsule, Default-Home banner, 4x2 grid)
- * - Pages 2..N: Full 4x5 (or 5x5) grids showing ALL installed apps & persistent Folders
- * - Page N+1: Real categorized scrollable App Library (zero gesture conflicts!)
+ * ULTRA-PREMIUM AxiomOS Launcher v3.0 Home Screen:
+ * - Full-bleed G2 Continuous-Curvature iOS Squircle icons (ZERO box-inside-box clutter!)
+ * - Machined brushed-titanium dual-gear Settings icon
+ * - Sculpted starlight gradient clock (zero jagged outlines)
+ * - Concentric floating optical glass Dock with micro-quartz grain & caustic bevels
+ * - Real HorizontalPager: Today View (AppWidgetHost) -> Main Home -> All Apps -> App Library
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -201,11 +215,10 @@ fun HomeScreen(
         allFolders.firstOrNull { it.id == openFolderId }
     }
 
-    val totalPages = homePages.size + 2 // [0 = Today, 1..homePages.size = Home Pages, last = App Library]
+    val totalPages = homePages.size + 2
     val appLibraryPageIndex = totalPages - 1
     val gridCols = prefs.gridColumns.coerceIn(4, 5)
 
-    // Header swipe-down zone (never conflicts with HorizontalPager or LazyColumn!)
     val topSwipeModifier = Modifier.pointerInput(prefs.swipeLayout) {
         var totalDy = 0f
         var startX = 0f
@@ -216,7 +229,7 @@ fun HomeScreen(
             },
             onVerticalDrag = { _, dragAmount -> totalDy += dragAmount },
             onDragEnd = {
-                if (totalDy > 72f) {
+                if (totalDy > 68f) {
                     val frac = (startX / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                     GlassHaptics.tick(view)
                     if (prefs.swipeLayout == SwipeGestureLayout.IOS_27) {
@@ -235,13 +248,10 @@ fun HomeScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // REAL Paginated HorizontalPager (Today View -> Main Home -> All App Pages -> App Library)
             HorizontalPager(
                 state = pagerState,
-                beyondViewportPageCount = 0, // Memory-friendly on 4 GB RAM devices!
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                beyondViewportPageCount = 0,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { pagerIdx ->
                 when (pagerIdx) {
                     0 -> TodayWidgetsPage(
@@ -346,97 +356,110 @@ fun HomeScreen(
                 }
             }
 
-            // Bottom Page Dots + Search Pill + Floating Dock (hidden on App Library for cleaner scrolling)
+            // Bottom Optical Page Indicator + Search Pill + Concentric Floating Glass Dock
             if (pagerState.currentPage != appLibraryPageIndex) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .padding(bottom = 10.dp, top = 4.dp),
+                        .padding(bottom = 12.dp, top = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // Tappable Page Indicator Dots + Search Pill
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        // Delicate Optical Search Capsule
                         LiquidGlassSurface(
                             state = glassState,
                             shape = CircleShape,
+                            extraAlpha = 0.04f,
                             modifier = Modifier.clickable {
                                 GlassHaptics.tick(view)
                                 onOpenSpotlight()
                             },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Color.White, modifier = Modifier.size(13.dp))
-                                Text("Search", color = Color.White.copy(alpha = 0.94f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(12.5.dp))
+                                Text(
+                                    "Search",
+                                    color = Color.White.copy(alpha = 0.94f),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    letterSpacing = 0.1.sp,
+                                )
                             }
                         }
 
-                        // Real interactive page dots: Today • Home pages • App Library
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color(0x38050D1E))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        // Sculpted animated Page Indicator Capsule (active page smoothly expands!)
+                        LiquidGlassSurface(
+                            state = glassState,
+                            shape = CircleShape,
+                            extraAlpha = -0.02f,
                         ) {
-                            for (p in 0 until totalPages) {
-                                val selected = pagerState.currentPage == p
-                                val isToday = p == 0
-                                val isLib = p == appLibraryPageIndex
-                                if (isToday) {
-                                    Icon(
-                                        Icons.Rounded.Widgets,
-                                        contentDescription = "Widgets",
-                                        tint = if (selected) Color.White else Color.White.copy(alpha = 0.45f),
-                                        modifier = Modifier
-                                            .size(11.dp)
-                                            .clickable { scope.launch { pagerState.animateScrollToPage(p) } },
-                                    )
-                                } else if (isLib) {
-                                    Icon(
-                                        Icons.Rounded.Apps,
-                                        contentDescription = "App Library",
-                                        tint = if (selected) Color.White else Color.White.copy(alpha = 0.45f),
-                                        modifier = Modifier
-                                            .size(11.dp)
-                                            .clickable { scope.launch { pagerState.animateScrollToPage(p) } },
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(if (selected) 7.dp else 5.5.dp)
-                                            .clip(CircleShape)
-                                            .background(if (selected) Color.White else Color.White.copy(alpha = 0.42f))
-                                            .clickable { scope.launch { pagerState.animateScrollToPage(p) } },
-                                    )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.5.dp),
+                            ) {
+                                for (p in 0 until totalPages) {
+                                    val selected = pagerState.currentPage == p
+                                    val isToday = p == 0
+                                    val isLib = p == appLibraryPageIndex
+                                    if (isToday) {
+                                        Icon(
+                                            Icons.Rounded.Widgets,
+                                            contentDescription = "Widgets",
+                                            tint = if (selected) Color.White else Color.White.copy(alpha = 0.45f),
+                                            modifier = Modifier.size(10.5.dp).clickable { scope.launch { pagerState.animateScrollToPage(p) } },
+                                        )
+                                    } else if (isLib) {
+                                        Icon(
+                                            Icons.Rounded.Apps,
+                                            contentDescription = "App Library",
+                                            tint = if (selected) Color.White else Color.White.copy(alpha = 0.45f),
+                                            modifier = Modifier.size(10.5.dp).clickable { scope.launch { pagerState.animateScrollToPage(p) } },
+                                        )
+                                    } else {
+                                        val dotW by animateDpAsState(
+                                            targetValue = if (selected) 15.dp else 5.dp,
+                                            animationSpec = spring(dampingRatio = 0.76f, stiffness = 500f),
+                                            label = "pageDotWidth",
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .width(dotW)
+                                                .height(5.dp)
+                                                .clip(CircleShape)
+                                                .background(if (selected) Color.White else Color.White.copy(alpha = 0.38f))
+                                                .clickable { scope.launch { pagerState.animateScrollToPage(p) } },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // Floating iOS 27 Glass Dock (4 persistent customizable apps)
+                    // CONCENTRIC FLOATING OPTICAL GLASS DOCK (R_outer = R_icon + padding -> 28.dp!)
                     if (dockApps.isNotEmpty()) {
                         LiquidGlassSurface(
                             state = glassState,
                             shape = RoundedCornerShape(30.dp),
-                            extraAlpha = 0.05f,
-                            showShadow = !glassState.effectiveLite,
+                            extraAlpha = 0.06f,
+                            showShadow = true,
+                            showGrain = true,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 dockApps.forEach { app ->
@@ -446,7 +469,7 @@ fun HomeScreen(
                                         glassState = glassState,
                                         jiggleMode = editMode,
                                         showLabel = false,
-                                        iconSize = 54.dp,
+                                        iconSize = 60.dp,
                                         onClick = {
                                             GlassHaptics.tick(view)
                                             if (app.isBuiltInSettings) onOpenSettings() else onOpenApp(app)
@@ -464,7 +487,7 @@ fun HomeScreen(
             }
         }
 
-        // Expanded iOS 27 Glass Folder Overlay (clock completely hidden behind pre-blurred backdrop!)
+        // Expanded Glass Folder Overlay
         AnimatedVisibility(
             visible = openFolder != null,
             enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.90f),
@@ -504,7 +527,7 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0x88030A18))
+                        .background(Color(0x8A020612))
                         .clickable { contextTarget = null },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -513,7 +536,7 @@ fun HomeScreen(
                             val app = target.app
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 GlassAppIconTile(
                                     app = app,
@@ -521,15 +544,16 @@ fun HomeScreen(
                                     glassState = glassState,
                                     jiggleMode = false,
                                     showLabel = true,
-                                    iconSize = 68.dp,
+                                    iconSize = 72.dp,
                                     onClick = { contextTarget = null },
                                     onLongClick = {},
                                 )
                                 LiquidGlassSurface(
                                     state = glassState,
                                     shape = RoundedCornerShape(24.dp),
-                                    extraAlpha = 0.16f,
+                                    extraAlpha = 0.22f,
                                     showShadow = true,
+                                    showGrain = true,
                                     modifier = Modifier.width(248.dp),
                                 ) {
                                     Column {
@@ -619,8 +643,9 @@ fun HomeScreen(
                             LiquidGlassSurface(
                                 state = glassState,
                                 shape = RoundedCornerShape(24.dp),
-                                extraAlpha = 0.16f,
+                                extraAlpha = 0.22f,
                                 showShadow = true,
+                                showGrain = true,
                                 modifier = Modifier.width(240.dp),
                             ) {
                                 Column {
@@ -655,31 +680,22 @@ fun HomeScreen(
             }
         }
 
-        // Folder Picker Modal when adding an app to an existing folder
         AnimatedVisibility(visible = pickFolderForAppKey != null, enter = fadeIn(tween(120)), exit = fadeOut(tween(100))) {
             val appKey = pickFolderForAppKey
             if (appKey != null) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0x88030A18))
-                        .clickable { pickFolderForAppKey = null },
+                    modifier = Modifier.fillMaxSize().background(Color(0x88030A18)).clickable { pickFolderForAppKey = null },
                     contentAlignment = Alignment.Center,
                 ) {
                     LiquidGlassSurface(
                         state = glassState,
                         shape = RoundedCornerShape(24.dp),
-                        extraAlpha = 0.18f,
+                        extraAlpha = 0.22f,
+                        showShadow = true,
                         modifier = Modifier.width(250.dp),
                     ) {
                         Column {
-                            Text(
-                                "Choose Folder",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            )
+                            Text("Choose Folder", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                             allFolders.forEach { folder ->
                                 MenuDivider()
                                 ContextRow(folder.title, Icons.Rounded.FolderOpen) {
@@ -693,20 +709,17 @@ fun HomeScreen(
             }
         }
 
-        // Empty-Space Long-Press Quick Launcher Menu
         AnimatedVisibility(visible = showEmptyMenu, enter = fadeIn(tween(120)), exit = fadeOut(tween(100))) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0x77030A18))
-                    .clickable { showEmptyMenu = false },
+                modifier = Modifier.fillMaxSize().background(Color(0x77030A18)).clickable { showEmptyMenu = false },
                 contentAlignment = Alignment.Center,
             ) {
                 LiquidGlassSurface(
                     state = glassState,
                     shape = RoundedCornerShape(24.dp),
-                    extraAlpha = 0.18f,
-                    modifier = Modifier.width(240.dp),
+                    extraAlpha = 0.22f,
+                    showShadow = true,
+                    modifier = Modifier.width(248.dp),
                 ) {
                     Column {
                         ContextRow("Add Android Widget", Icons.Rounded.Widgets) {
@@ -772,15 +785,15 @@ private fun MainHomePage(
                 onClick = { if (editMode) onDoneEdit() },
                 onLongClick = onLongClickEmpty,
             )
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Top Swipeable Live Clock Header (swiping down here opens Alerts / Search / Controls!)
+        // Serene, Apple-Keynote Clock Header with generous negative space
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(headerGestureMod)
-                .padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                .padding(top = 14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -789,105 +802,99 @@ private fun MainHomePage(
             ) {
                 Text(
                     text = clock.dateText,
-                    color = Color.White.copy(alpha = 0.94f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.2.sp,
+                        shadow = PremiumTextShadow,
+                    ),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (editMode) {
                         LiquidGlassSurface(
                             state = glassState,
                             shape = CircleShape,
+                            extraAlpha = 0.14f,
                             modifier = Modifier.clickable(onClick = onDoneEdit),
                         ) {
-                            Text(
-                                "Done",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            )
+                            Text("Done", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 13.dp, vertical = 4.5.dp))
                         }
                     } else {
-                        // Subtle quick-access pills for one-handed Control Center / Notifications
                         LiquidGlassSurface(
                             state = glassState,
                             shape = CircleShape,
+                            extraAlpha = -0.02f,
                             modifier = Modifier.size(30.dp).clickable(onClick = onOpenNotifications),
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Notifications, contentDescription = "Notifications", tint = Color.White, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.Notifications, contentDescription = "Notifications", tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(14.5.dp))
                             }
                         }
                         LiquidGlassSurface(
                             state = glassState,
                             shape = CircleShape,
+                            extraAlpha = -0.02f,
                             modifier = Modifier.size(30.dp).clickable(onClick = onOpenControlCenter),
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Tune, contentDescription = "Control Center", tint = Color.White, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.Tune, contentDescription = "Control Center", tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(14.5.dp))
                             }
                         }
                     }
                 }
             }
-            HollowGlassClock27(timeText = clock.timeText, glassState = glassState, fontSizeSp = 74f)
+
+            Spacer(Modifier.height(2.dp))
+            HollowGlassClock27(timeText = clock.timeText, glassState = glassState, fontSizeSp = 84f)
+
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Icon(Icons.Rounded.Cloud, contentDescription = "Weather", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Cloud, contentDescription = "Weather", tint = Color(0xFFEAF3FF), modifier = Modifier.size(15.dp))
                     Text(
-                        "${weather.tempC}° • ${weather.condition}",
-                        color = Color.White.copy(alpha = 0.92f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
+                        "${weather.tempC}°  ·  ${weather.condition}",
+                        style = TextStyle(
+                            color = Color.White.copy(alpha = 0.90f),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.15.sp,
+                            shadow = PremiumTextShadow,
+                        ),
                     )
                 }
                 if (telemetry.dndEnabled) {
-                    Icon(Icons.Rounded.Bedtime, contentDescription = "Focus", tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.Bedtime, contentDescription = "Focus", tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(14.dp))
                 }
             }
         }
 
-        // One-Tap Default Home Launcher Setup Banner (auto-hides once ROLE_HOME is held or dismissed)
+        // Sleek dismissible Default Home banner (auto-disappears once ROLE_HOME is held)
         if (!telemetry.isDefaultLauncher && !prefs.dismissedHomeBanner) {
             LiquidGlassSurface(
                 state = glassState,
                 shape = RoundedCornerShape(18.dp),
-                tintOverride = Color(0xFF1E52A8),
+                tintOverride = Color(0xFF143C7E),
                 extraAlpha = 0.24f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onRequestDefaultHome),
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onRequestDefaultHome),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(Icons.Rounded.Home, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Text(
-                        "Set AxiomOS as Default Home",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text("Enable", color = Color(0xFF8CD3FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = "Dismiss",
-                        tint = Color.White.copy(alpha = 0.7f),
-                        modifier = Modifier.size(16.dp).clickable(onClick = onDismissHomeBanner),
-                    )
+                    Icon(Icons.Rounded.Home, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                    Text("Set AxiomOS as Default Home", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("Enable", color = Color(0xFF9CD8FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(15.dp).clickable(onClick = onDismissHomeBanner))
                 }
             }
         }
 
-        // Compact Media Player Capsule
+        // Refined Optical Media Capsule
         MediaCapsule27(
             mediaState = mediaState,
             glassState = glassState,
@@ -897,7 +904,7 @@ private fun MainHomePage(
             modifier = Modifier.padding(vertical = 4.dp),
         )
 
-        // Real 4x2 (or 5x2) App + Folder Grid for Page 0
+        // Full-bleed Continuous-Squircle 4x2 (or 5x2) App + Folder Grid
         HomeSlotGrid(
             items = items,
             appsByKey = appsByKey,
@@ -905,11 +912,12 @@ private fun MainHomePage(
             iconStyle = prefs.iconStyle,
             glassState = glassState,
             editMode = editMode,
+            iconSize = 60.dp,
             onOpenApp = onOpenApp,
             onOpenFolder = onOpenFolder,
             onLongClickApp = onLongClickApp,
             onLongClickFolder = onLongClickFolder,
-            modifier = Modifier.weight(1f).padding(top = 6.dp),
+            modifier = Modifier.weight(1f).padding(top = 10.dp),
         )
     }
 }
@@ -942,26 +950,20 @@ private fun AppGridPage(
                 onClick = { if (editMode) onDoneEdit() },
                 onLongClick = onLongClickEmpty,
             )
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 20.dp),
     ) {
-        // Slim top swipe header for Alerts / Search / Control Center on every app page!
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(headerGestureMod)
-                .padding(top = 8.dp, bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth().then(headerGestureMod).padding(top = 12.dp, bottom = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Page $pageNumber of $totalHomePages",
-                color = Color.White.copy(alpha = 0.55f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
+                "PAGE $pageNumber OF $totalHomePages",
+                style = TextStyle(color = Color.White.copy(alpha = 0.56f), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, shadow = PremiumTextShadow),
             )
             if (editMode) {
-                LiquidGlassSurface(state = glassState, shape = CircleShape, modifier = Modifier.clickable(onClick = onDoneEdit)) {
-                    Text("Done", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                LiquidGlassSurface(state = glassState, shape = CircleShape, extraAlpha = 0.14f, modifier = Modifier.clickable(onClick = onDoneEdit)) {
+                    Text("Done", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 13.dp, vertical = 4.dp))
                 }
             }
         }
@@ -972,6 +974,7 @@ private fun AppGridPage(
             iconStyle = iconStyle,
             glassState = glassState,
             editMode = editMode,
+            iconSize = 59.dp,
             onOpenApp = onOpenApp,
             onOpenFolder = onOpenFolder,
             onLongClickApp = onLongClickApp,
@@ -989,6 +992,7 @@ private fun HomeSlotGrid(
     iconStyle: IconStyle,
     glassState: LiquidGlassState,
     editMode: Boolean,
+    iconSize: Dp,
     onOpenApp: (AppEntry) -> Unit,
     onOpenFolder: (FolderEntry) -> Unit,
     onLongClickApp: (AppEntry, Int) -> Unit,
@@ -998,7 +1002,7 @@ private fun HomeSlotGrid(
     val rows = remember(items, columns) { items.chunked(columns) }
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         var flatIndex = 0
         for (rowItems in rows) {
@@ -1019,7 +1023,7 @@ private fun HomeSlotGrid(
                                         glassState = glassState,
                                         jiggleMode = editMode,
                                         showLabel = true,
-                                        iconSize = 56.dp,
+                                        iconSize = iconSize,
                                         onClick = { onOpenApp(app) },
                                         onLongClick = { onLongClickApp(app, idx) },
                                     )
@@ -1030,7 +1034,7 @@ private fun HomeSlotGrid(
                                     folder = slot.folder,
                                     appsByKey = appsByKey,
                                     glassState = glassState,
-                                    jiggleMode = editMode,
+                                    iconSize = iconSize,
                                     onClick = { onOpenFolder(slot.folder) },
                                     onLongClick = { onLongClickFolder(slot.folder, idx) },
                                 )
@@ -1038,10 +1042,7 @@ private fun HomeSlotGrid(
                         }
                     }
                 }
-                // Fill remaining slots cleanly so icon spacing stays exact
-                repeat((columns - rowItems.size).coerceAtLeast(0)) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+                repeat((columns - rowItems.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -1062,13 +1063,16 @@ private fun TodayWidgetsPage(
 ) {
     val context = LocalContext.current
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
-        contentPadding = PaddingValues(top = 10.dp, bottom = 18.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Today View", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Today",
+                    style = TextStyle(color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, shadow = PremiumTextShadow),
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LiquidGlassSurface(state = glassState, shape = CircleShape, modifier = Modifier.size(34.dp).clickable(onClick = onOpenNotifications)) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1084,59 +1088,56 @@ private fun TodayWidgetsPage(
             }
         }
 
-        // Built-in Weather + Device Health Glass Widgets
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LiquidGlassSurface(state = glassState, shape = RoundedCornerShape(24.dp), modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Rounded.Cloud, contentDescription = null, tint = Color(0xFF8CD3FF), modifier = Modifier.size(22.dp))
-                        Text("${weather.tempC}°", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Light)
-                        Text(weather.condition, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1)
-                        Text(weather.city, color = Color.White.copy(alpha = 0.58f), fontSize = 11.sp, maxLines = 1)
+                LiquidGlassSurface(state = glassState, shape = RoundedCornerShape(26.dp), showGrain = true, modifier = Modifier.weight(1f)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.Cloud, contentDescription = null, tint = Color(0xFF9CD8FF), modifier = Modifier.size(24.dp))
+                        Text("${weather.tempC}°", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Thin, letterSpacing = (-1.5).sp)
+                        Text(weather.condition, color = Color.White.copy(alpha = 0.88f), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(weather.city, color = Color.White.copy(alpha = 0.56f), fontSize = 11.sp, maxLines = 1)
                     }
                 }
                 LiquidGlassSurface(
                     state = glassState,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(26.dp),
+                    showGrain = true,
                     modifier = Modifier.weight(1f).clickable(onClick = onOpenSettings),
                 ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             Icon(Icons.Rounded.BatteryChargingFull, null, tint = Color(0xFF34D36E), modifier = Modifier.size(16.dp))
                             Text("${telemetry.batteryPercent}%", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Rounded.Memory, null, tint = Color(0xFF64D2FF), modifier = Modifier.size(16.dp))
-                            Text(String.format(Locale.US, "%.1f/%.1f GB", telemetry.ramUsedGb, telemetry.ramTotalGb), color = Color.White, fontSize = 12.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Icon(Icons.Rounded.Memory, null, tint = Color(0xFF7CC8FF), modifier = Modifier.size(16.dp))
+                            Text(String.format(Locale.US, "%.1f / %.1f GB", telemetry.ramUsedGb, telemetry.ramTotalGb), color = Color.White, fontSize = 12.sp)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             Icon(Icons.Rounded.Storage, null, tint = Color(0xFFFFD60A), modifier = Modifier.size(16.dp))
-                            Text(String.format(Locale.US, "%.0f/%.0f GB", telemetry.storageUsedGb, telemetry.storageTotalGb), color = Color.White, fontSize = 12.sp)
+                            Text(String.format(Locale.US, "%.0f / %.0f GB", telemetry.storageUsedGb, telemetry.storageTotalGb), color = Color.White, fontSize = 12.sp)
                         }
-                        Text(if (glassState.lowRamMode) "Lite-Glass Active" else "Full Glass", color = Color(0xFF8CD3FF), fontSize = 10.sp)
+                        Text(
+                            if (glassState.lowRamMode) "LITE-GLASS ENGINE" else "FULL OPTICAL GLASS",
+                            color = Color(0xFF9CD8FF),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp,
+                        )
                     }
                 }
             }
         }
 
-        // Real Android AppWidgetHost widgets
         items(widgetIds, key = { "widget_$it" }) { widgetId ->
             val hostView = remember(widgetId) { widgetHost.createHostView(context, widgetId) }
             if (hostView != null) {
-                LiquidGlassSurface(state = glassState, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                LiquidGlassSurface(state = glassState, shape = RoundedCornerShape(26.dp), showGrain = true, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(8.dp)) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.End) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = "Remove Widget",
-                                tint = Color.White.copy(alpha = 0.65f),
-                                modifier = Modifier.size(16.dp).clickable { onRemoveWidget(widgetId) },
-                            )
+                            Icon(Icons.Rounded.Close, contentDescription = "Remove Widget", tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(16.dp).clickable { onRemoveWidget(widgetId) })
                         }
-                        AndroidView(
-                            factory = { hostView },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        AndroidView(factory = { hostView }, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -1155,7 +1156,7 @@ private fun TodayWidgetsPage(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Add Android Widget", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Add Android Widget", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1172,40 +1173,48 @@ private fun EmbeddedAppLibraryPage(
     onOpenSpotlight: () -> Unit,
 ) {
     val grouped = remember(apps) { apps.groupBy { it.category }.toSortedMap() }
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("App Library", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("${apps.size} apps", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp)
+            Text(
+                "App Library",
+                style = TextStyle(color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, shadow = PremiumTextShadow),
+            )
+            Text("${apps.size} apps", color = Color.White.copy(alpha = 0.60f), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
         }
         LiquidGlassSurface(
             state = glassState,
             shape = CircleShape,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).clickable(onClick = onOpenSpotlight),
+            extraAlpha = 0.04f,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp).clickable(onClick = onOpenSpotlight),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
-                Text("Search all apps…", color = Color.White.copy(alpha = 0.58f), fontSize = 14.sp)
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.68f), modifier = Modifier.size(16.dp))
+                Text("Search apps…", color = Color.White.copy(alpha = 0.58f), fontSize = 14.sp)
             }
         }
         LazyColumn(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(bottom = 26.dp),
         ) {
             grouped.forEach { (category, list) ->
                 item(key = "cat_$category") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(category, color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
-                        LiquidGlassSurface(state = glassState, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(
+                            category.uppercase(),
+                            style = TextStyle(color = Color.White.copy(alpha = 0.68f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp, shadow = PremiumTextShadow),
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                        LiquidGlassSurface(state = glassState, shape = RoundedCornerShape(26.dp), showGrain = true, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 list.chunked(4).forEach { rowApps ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         rowApps.forEach { app ->
@@ -1216,7 +1225,7 @@ private fun EmbeddedAppLibraryPage(
                                                     glassState = glassState,
                                                     jiggleMode = false,
                                                     showLabel = true,
-                                                    iconSize = 52.dp,
+                                                    iconSize = 56.dp,
                                                     onClick = { onOpenApp(app) },
                                                     onLongClick = { onLongClickApp(app) },
                                                 )
@@ -1240,48 +1249,60 @@ private fun GlassFolderTile(
     folder: FolderEntry,
     appsByKey: Map<String, AppEntry>,
     glassState: LiquidGlassState,
-    jiggleMode: Boolean,
+    iconSize: Dp = 60.dp,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     val previewApps = remember(folder.appKeys, appsByKey) {
         folder.appKeys.mapNotNull { appsByKey[it] }.take(4)
     }
     Column(
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier = Modifier
+            .axiomPressScale(interactionSource, 0.90f)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         LiquidGlassSurface(
             state = glassState,
-            shape = RoundedCornerShape(16.dp),
+            shape = AppSquircleShape,
             extraAlpha = 0.14f,
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier.size(iconSize),
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(7.dp),
+                modifier = Modifier.fillMaxSize().padding(8.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 for (r in 0..1) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         for (c in 0..1) {
                             val app = previewApps.getOrNull(r * 2 + c)
-                            if (app?.iconBitmap != null) {
+                            if (app?.isBuiltInSettings == true) {
+                                Box(Modifier.size(iconSize * 0.32f).clip(MiniSquircleShape)) {
+                                    AxiomMachinedSettingsIcon()
+                                }
+                            } else if (app?.iconBitmap != null) {
                                 Image(
                                     bitmap = app.iconBitmap.asImageBitmap(),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)),
+                                    modifier = Modifier.size(iconSize * 0.32f).clip(MiniSquircleShape),
                                 )
                             } else if (app != null) {
                                 Box(
-                                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.25f)),
+                                    modifier = Modifier.size(iconSize * 0.32f).clip(MiniSquircleShape).background(Color.White.copy(alpha = 0.25f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                 }
                             } else {
-                                Spacer(Modifier.size(18.dp))
+                                Spacer(Modifier.size(iconSize * 0.32f))
                             }
                         }
                     }
@@ -1290,9 +1311,7 @@ private fun GlassFolderTile(
         }
         Text(
             text = folder.title,
-            color = Color.White.copy(alpha = 0.96f),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
+            style = TextStyle(color = Color.White.copy(alpha = 0.96f), fontSize = 11.5.sp, fontWeight = FontWeight.Medium, shadow = PremiumTextShadow),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -1317,15 +1336,12 @@ private fun ExpandedFolderModal(
     val folderApps = remember(folder.appKeys, appsByKey) { folder.appKeys.mapNotNull { appsByKey[it] } }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0x88030A18))
-            .clickable(onClick = onDismiss),
+        modifier = Modifier.fillMaxSize().background(Color(0x88020714)).clickable(onClick = onDismiss),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.padding(horizontal = 24.dp),
         ) {
             BasicTextField(
@@ -1335,20 +1351,19 @@ private fun ExpandedFolderModal(
                     onRename(it)
                 },
                 singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
-                cursorBrush = SolidColor(Color(0xFF64D2FF)),
+                textStyle = TextStyle(color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center, shadow = PremiumTextShadow),
+                cursorBrush = SolidColor(Color(0xFF8CD3FF)),
                 modifier = Modifier.fillMaxWidth(),
             )
             LiquidGlassSurface(
                 state = glassState,
-                shape = RoundedCornerShape(32.dp),
+                shape = RoundedCornerShape(36.dp),
                 extraAlpha = 0.14f,
                 showShadow = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = true, interactionSource = null, indication = null) {},
+                showGrain = true,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = true, interactionSource = null, indication = null) {},
             ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     folderApps.chunked(3).forEach { rowApps ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             rowApps.forEach { app ->
@@ -1359,7 +1374,7 @@ private fun ExpandedFolderModal(
                                         glassState = glassState,
                                         jiggleMode = editMode,
                                         showLabel = true,
-                                        iconSize = 58.dp,
+                                        iconSize = 62.dp,
                                         onClick = { onOpenApp(app) },
                                         onLongClick = { onRemoveFromFolder(app.key) },
                                     )
@@ -1368,19 +1383,9 @@ private fun ExpandedFolderModal(
                             repeat((3 - rowApps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            "Long-press app to move out",
-                            color = Color.White.copy(alpha = 0.55f),
-                            fontSize = 11.sp,
-                        )
-                        Text(
-                            "Ungroup",
-                            color = Color(0xFFFF9F0A),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable(onClick = onDissolve),
-                        )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Long-press app to move out", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                        Text("Ungroup", color = Color(0xFFFFB347), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onDissolve))
                     }
                 }
             }
@@ -1390,7 +1395,7 @@ private fun ExpandedFolderModal(
 
 @Composable
 private fun MenuDivider() {
-    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+    HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.12f))
 }
 
 @Composable
@@ -1401,18 +1406,20 @@ private fun ContextRow(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = tint, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-        Icon(icon, contentDescription = label, tint = tint.copy(alpha = 0.9f), modifier = Modifier.size(17.dp))
+        Icon(icon, contentDescription = label, tint = tint.copy(alpha = 0.90f), modifier = Modifier.size(17.dp))
     }
 }
 
+/**
+ * Cinema-grade Optical Media Player Capsule:
+ * Custom procedural twilight vinyl disc art when idle, slender glowing scrub line,
+ * micro-quartz grain & razor-crisp hairline caustic rim!
+ */
 @Composable
 fun MediaCapsule27(
     mediaState: MediaPlaybackState,
@@ -1422,57 +1429,78 @@ fun MediaCapsule27(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val artShape = ContinuousSquircleShape(0.22f)
     LiquidGlassSurface(
         state = glassState,
         shape = RoundedCornerShape(26.dp),
+        extraAlpha = 0.04f,
+        showGrain = true,
+        showShadow = !glassState.effectiveLite,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (mediaState.artBitmap != null) {
-                    Image(
-                        bitmap = mediaState.artBitmap.asImageBitmap(),
-                        contentDescription = "Album art",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFFFF7A33), Color(0xFF203864)))),
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(artShape)
+                        .border(0.6.dp, Color.White.copy(alpha = 0.28f), artShape),
+                ) {
+                    if (mediaState.artBitmap != null) {
+                        Image(
+                            bitmap = mediaState.artBitmap.asImageBitmap(),
+                            contentDescription = "Album art",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        AxiomMediaDiscArt(isPlaying = mediaState.isPlaying)
+                    }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(mediaState.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(mediaState.artist, color = Color.White.copy(alpha = 0.68f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        mediaState.title,
+                        color = Color.White,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        mediaState.artist,
+                        color = Color.White.copy(alpha = 0.64f),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onPrev, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White)
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(20.dp))
                     }
                     IconButton(onClick = onPlayPause, modifier = Modifier.size(34.dp)) {
-                        Icon(if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play/Pause", tint = Color.White, modifier = Modifier.size(24.dp))
+                        Icon(if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play/Pause", tint = Color.White, modifier = Modifier.size(25.dp))
                     }
                     IconButton(onClick = onNext, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White)
+                        Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(20.dp))
                     }
                 }
             }
+            // Precision slender frosted scrub track
             Box(
-                modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier.fillMaxWidth().height(2.8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(mediaState.progress.coerceIn(0.02f, 1f))
-                        .height(3.dp)
+                        .height(2.8.dp)
                         .clip(CircleShape)
-                        .background(Color.White),
+                        .background(Brush.horizontalGradient(listOf(Color(0xFFCDE6FF), Color.White))),
                 )
             }
         }
@@ -1480,8 +1508,12 @@ fun MediaCapsule27(
 }
 
 /**
- * Lightweight, buttery-smooth App Icon Tile (ZERO per-tile shadows, ZERO double borders,
- * jiggle animation strictly OFF unless user activates Edit Mode!).
+ * UNBELIEVABLE FULL-BLEED G2 CONTINUOUS-SQUIRCLE APP ICON:
+ * - ZERO ugly box-inside-a-box padding!
+ * - 100% full-bleed crisp 144–192px adaptive artwork
+ * - Directional micro top-specular bevel + razor-thin dark perimeter cut drawn directly on top
+ * - Custom machined brushed-titanium dual-gear `Settings` icon
+ * - Tactile physical spring press-bounce (0.90x scale)
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1491,93 +1523,120 @@ fun GlassAppIconTile(
     glassState: LiquidGlassState,
     jiggleMode: Boolean,
     showLabel: Boolean,
-    iconSize: Dp = 56.dp,
+    iconSize: Dp = 60.dp,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     val jiggleAngle = if (jiggleMode && !glassState.lowRamMode) {
         val tr = rememberInfiniteTransition(label = "jiggle")
-        val a by tr.animateFloat(-2f, 2f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "ang")
+        val a by tr.animateFloat(-1.8f, 1.8f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "ang")
         a
     } else 0f
 
     val colorFilter = remember(iconStyle) {
         when (iconStyle) {
             IconStyle.DEFAULT -> null
-            IconStyle.DARK -> ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.75f) })
-            IconStyle.CLEAR -> ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-            IconStyle.TINTED -> ColorFilter.tint(Color(0xFFD5EBFF))
+            IconStyle.DARK -> ColorFilter.colorMatrix(
+                ColorMatrix().apply {
+                    setToSaturation(0.88f)
+                    this[0, 0] = 0.88f; this[1, 1] = 0.88f; this[2, 2] = 0.90f
+                },
+            )
+            IconStyle.CLEAR -> ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.08f) })
+            IconStyle.TINTED -> ColorFilter.tint(Color(0xFFCFE6FF))
         }
-    }
-
-    val tileTint = when (iconStyle) {
-        IconStyle.DARK -> Color(0xFF0A101C)
-        IconStyle.CLEAR -> Color.White.copy(alpha = 0.08f)
-        IconStyle.TINTED -> Color(0xFF2B62A8)
-        IconStyle.DEFAULT -> glassState.dominantTint
     }
 
     Column(
         modifier = modifier
             .graphicsLayer { rotationZ = jiggleAngle }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .axiomPressScale(interactionSource, 0.90f)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(5.5.dp),
     ) {
         Box {
-            LiquidGlassSurface(
-                state = glassState,
-                shape = RoundedCornerShape(15.dp),
-                tintOverride = tileTint,
-                showShadow = false,
-                extraAlpha = if (iconStyle == IconStyle.DARK) 0.35f else 0.02f,
-                modifier = Modifier.size(iconSize),
-            ) {
-                Box(modifier = Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
-                    if (app.isBuiltInSettings) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Brush.verticalGradient(listOf(Color(0xFFCFD6E2), Color(0xFF7F8A9C)))),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color(0xFF1F2734), modifier = Modifier.size(iconSize * 0.5f))
+            Box(
+                modifier = Modifier
+                    .size(iconSize)
+                    .clip(AppSquircleShape)
+                    .drawWithContent {
+                        // Draw rich dark glass base strictly for Clear / Dark / Tinted variants
+                        if (iconStyle == IconStyle.CLEAR) {
+                            drawRect(
+                                Brush.verticalGradient(
+                                    listOf(Color(0x52FFFFFF), Color(0x1EA6C6ED), Color(0x360C1E3C)),
+                                ),
+                            )
+                        } else if (iconStyle == IconStyle.DARK) {
+                            drawRect(
+                                Brush.verticalGradient(listOf(Color(0xFF282E3B), Color(0xFF10141C))),
+                            )
                         }
-                    } else if (app.iconBitmap != null) {
-                        Image(
-                            bitmap = app.iconBitmap.asImageBitmap(),
-                            contentDescription = app.label,
-                            contentScale = ContentScale.Crop,
-                            colorFilter = colorFilter,
-                            alpha = if (iconStyle == IconStyle.CLEAR) 0.85f else 1f,
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp)),
+                        drawContent()
+
+                        // Precision optical lens finish: ultra-subtle top-left specular gleam + razor dark cut
+                        val sq = createSquirclePath(size.width, size.height, 0.228f)
+                        val glossBrush = Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = if (iconStyle == IconStyle.CLEAR) 0.56f else 0.26f),
+                            0.24f to Color.White.copy(alpha = 0.05f),
+                            0.72f to Color.Transparent,
+                            1f to Color(0xFFB5DCFF).copy(alpha = if (iconStyle == IconStyle.CLEAR) 0.30f else 0.12f),
                         )
-                    } else {
-                        Box(
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        }
+                        drawPath(sq, brush = glossBrush, style = Stroke(width = 1.0.dp.toPx()))
+                        drawPath(sq, color = Color.Black.copy(alpha = 0.22f), style = Stroke(width = 0.6.dp.toPx()))
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (app.isBuiltInSettings) {
+                    AxiomMachinedSettingsIcon(
+                        darkMode = iconStyle == IconStyle.DARK,
+                        clearGlass = iconStyle == IconStyle.CLEAR,
+                    )
+                } else if (app.iconBitmap != null) {
+                    Image(
+                        bitmap = app.iconBitmap.asImageBitmap(),
+                        contentDescription = app.label,
+                        contentScale = ContentScale.Crop,
+                        colorFilter = colorFilter,
+                        alpha = when (iconStyle) {
+                            IconStyle.CLEAR -> 0.80f
+                            IconStyle.TINTED -> 0.92f
+                            else -> 1f
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3E5A8A), Color(0xFF14223D)))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
 
+            // Crisp jewel-red iOS notification badge
             if (app.badgeCount > 0 && !jiggleMode) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .clip(CircleShape)
-                        .background(Color(0xFFFF3B30))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                        .padding(horizontal = 4.5.dp, vertical = 1.dp),
+                        .background(Brush.verticalGradient(listOf(Color(0xFFFF4D42), Color(0xFFE02B20))))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.52f), CircleShape)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
                     Text(
                         text = if (app.badgeCount > 99) "99+" else app.badgeCount.toString(),
                         color = Color.White,
-                        fontSize = 9.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -1586,13 +1645,13 @@ fun GlassAppIconTile(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .size(16.dp)
+                        .size(18.dp)
                         .clip(CircleShape)
-                        .background(Color(0xE63A3A3C))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.6f), CircleShape),
+                        .background(Color(0xE8323640))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.55f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
+                    Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
                 }
             }
         }
@@ -1600,9 +1659,13 @@ fun GlassAppIconTile(
         if (showLabel) {
             Text(
                 text = app.label,
-                color = Color.White.copy(alpha = 0.96f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
+                style = TextStyle(
+                    color = Color.White.copy(alpha = 0.96f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.05.sp,
+                    shadow = PremiumTextShadow,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,

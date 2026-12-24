@@ -378,17 +378,17 @@ private fun AxiomOSLauncherRoot(homePressSignal: Int) {
     val isAppLibraryTab = currentScreen == OverlayScreen.NONE && pagerState.currentPage == totalPagerPages - 1
     val overlayBlurAmount = when {
         glassState.effectiveSolid -> 0f
-        openFolderId != null -> 0.9f
-        currentScreen == OverlayScreen.NOTIFICATIONS || currentScreen == OverlayScreen.SPOTLIGHT -> 0.72f
-        currentScreen == OverlayScreen.CONTROL_CENTER || currentScreen == OverlayScreen.SETTINGS || currentScreen == OverlayScreen.APP_LIBRARY -> 1f
-        isAppLibraryTab -> 0.65f
+        openFolderId != null -> 0.85f
+        currentScreen == OverlayScreen.NOTIFICATIONS || currentScreen == OverlayScreen.SPOTLIGHT -> 0.68f
+        currentScreen == OverlayScreen.CONTROL_CENTER || currentScreen == OverlayScreen.SETTINGS || currentScreen == OverlayScreen.APP_LIBRARY -> 0.92f
+        isAppLibraryTab -> 0.58f
         else -> 0f
     }
     val dimAlpha = when {
-        openFolderId != null -> 0.34f
-        currentScreen == OverlayScreen.NOTIFICATIONS || currentScreen == OverlayScreen.SPOTLIGHT -> 0.28f
-        currentScreen == OverlayScreen.CONTROL_CENTER || currentScreen == OverlayScreen.SETTINGS || currentScreen == OverlayScreen.APP_LIBRARY -> 0.46f
-        isAppLibraryTab -> 0.32f
+        openFolderId != null -> 0.28f
+        currentScreen == OverlayScreen.NOTIFICATIONS || currentScreen == OverlayScreen.SPOTLIGHT -> 0.24f
+        currentScreen == OverlayScreen.CONTROL_CENTER || currentScreen == OverlayScreen.SETTINGS || currentScreen == OverlayScreen.APP_LIBRARY -> 0.36f
+        isAppLibraryTab -> 0.24f
         else -> 0f
     }
 

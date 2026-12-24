@@ -3,8 +3,10 @@ package com.axiomos.launcher.ui.controlcenter
 import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,14 +71,19 @@ import androidx.compose.ui.unit.sp
 import com.axiomos.launcher.data.DeviceTelemetry
 import com.axiomos.launcher.data.MediaPlaybackState
 import com.axiomos.launcher.system.DeviceController
+import com.axiomos.launcher.ui.theme.AxiomMediaDiscArt
+import com.axiomos.launcher.ui.theme.ContinuousSquircleShape
 import com.axiomos.launcher.ui.theme.GlassHaptics
 import com.axiomos.launcher.ui.theme.LiquidGlassState
 import com.axiomos.launcher.ui.theme.LiquidGlassSurface
+import com.axiomos.launcher.ui.theme.axiomPressScale
 
 /**
- * Ultra-clean symmetrical 4-column iOS 27 Control Center (ZERO orphan icons!).
- * Real connectivity panels, real torch, real brightness/volume vertical glass sliders,
- * and real MediaSession transport controls.
+ * Ultra-Premium Symmetrical 4-Column iOS 27 Control Center:
+ * - Anodized gradient active pods with hairline specular rims (ZERO flat circles!)
+ * - Concentric crystal pods with quartz micro-grain & directional caustic bevels
+ * - Physical spring press-scale feedback on every tile
+ * - Celestial vinyl disc art when media is idle + sculpted vertical glass sliders
  */
 @Composable
 fun ControlCenterScreen(
@@ -100,18 +107,15 @@ fun ControlCenterScreen(
         modifier = modifier
             .fillMaxSize()
             .clickable(interactionSource = null, indication = null, onClick = onClose)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            // Top + and Power circular glass actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 LiquidGlassSurface(
                     state = glassState,
                     shape = CircleShape,
+                    extraAlpha = 0.04f,
                     modifier = Modifier.size(38.dp).clickable {
                         GlassHaptics.tick(view)
                         onOpenSettings()
@@ -124,6 +128,7 @@ fun ControlCenterScreen(
                 LiquidGlassSurface(
                     state = glassState,
                     shape = CircleShape,
+                    extraAlpha = 0.04f,
                     modifier = Modifier.size(38.dp).clickable {
                         GlassHaptics.tick(view)
                         DeviceController.openSettingsAction(context, Settings.ACTION_SETTINGS)
@@ -135,33 +140,32 @@ fun ControlCenterScreen(
                 }
             }
 
-            // Row 1–2: 2x2 Connectivity Pod + 2x2 Now Playing Card
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
+            // Row 1–2: 2x2 Optical Connectivity Pod + 2x2 Now Playing Card
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 LiquidGlassSurface(
                     state = glassState,
-                    shape = RoundedCornerShape(30.dp),
+                    shape = RoundedCornerShape(32.dp),
+                    showGrain = true,
+                    showShadow = !glassState.effectiveLite,
                     modifier = Modifier.weight(1f).aspectRatio(1f),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                        modifier = Modifier.fillMaxSize().padding(15.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            ConnectivityCircle(Icons.Rounded.AirplanemodeActive, telemetry.airplaneMode, Color(0xFFFF9F0A)) {
+                            ConnectivityCircle(Icons.Rounded.AirplanemodeActive, telemetry.airplaneMode, Color(0xFFFFB340), Color(0xFFEA7200)) {
                                 DeviceController.openSettingsAction(context, Settings.ACTION_AIRPLANE_MODE_SETTINGS)
                             }
-                            ConnectivityCircle(Icons.Rounded.CellTower, telemetry.cellularConnected, Color(0xFF30D158)) {
+                            ConnectivityCircle(Icons.Rounded.CellTower, telemetry.cellularConnected, Color(0xFF42E272), Color(0xFF1AA645)) {
                                 DeviceController.openInternetPanel(context)
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            ConnectivityCircle(Icons.Rounded.Wifi, telemetry.wifiEnabled, Color(0xFF0A84FF)) {
+                            ConnectivityCircle(Icons.Rounded.Wifi, telemetry.wifiEnabled, Color(0xFF3EA0FF), Color(0xFF0A6BFF)) {
                                 DeviceController.openWifiPanel(context)
                             }
-                            ConnectivityCircle(Icons.Rounded.Bluetooth, telemetry.bluetoothEnabled, Color(0xFF0A84FF)) {
+                            ConnectivityCircle(Icons.Rounded.Bluetooth, telemetry.bluetoothEnabled, Color(0xFF4EA8FF), Color(0xFF0A6BFF)) {
                                 DeviceController.openSettingsAction(context, Settings.ACTION_BLUETOOTH_SETTINGS)
                             }
                         }
@@ -170,71 +174,80 @@ fun ControlCenterScreen(
 
                 LiquidGlassSurface(
                     state = glassState,
-                    shape = RoundedCornerShape(30.dp),
+                    shape = RoundedCornerShape(32.dp),
+                    showGrain = true,
+                    showShadow = !glassState.effectiveLite,
                     modifier = Modifier.weight(1f).aspectRatio(1f),
                 ) {
+                    val artShape = ContinuousSquircleShape(0.22f)
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                        modifier = Modifier.fillMaxSize().padding(15.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (mediaState.artBitmap != null) {
-                                Image(
-                                    bitmap = mediaState.artBitmap.asImageBitmap(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Brush.verticalGradient(listOf(Color(0xFFFF7A33), Color(0xFFFFB347), Color(0xFF1A2F58)))),
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(artShape)
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.25f), artShape),
+                            ) {
+                                if (mediaState.artBitmap != null) {
+                                    Image(
+                                        bitmap = mediaState.artBitmap.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    AxiomMediaDiscArt(isPlaying = mediaState.isPlaying)
+                                }
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(mediaState.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(mediaState.artist, color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(mediaState.title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(mediaState.artist, color = Color.White.copy(alpha = 0.62f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onMediaPrev, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White)
+                                Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(21.dp))
                             }
                             IconButton(onClick = onMediaPlayPause, modifier = Modifier.size(36.dp)) {
-                                Icon(if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                                Icon(if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(27.dp))
                             }
                             IconButton(onClick = onMediaNext, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.SkipNext, null, tint = Color.White)
+                                Icon(Icons.Rounded.SkipNext, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(21.dp))
                             }
                         }
                     }
                 }
             }
 
-            // Row 3–4: Rotate/Cast + DND Pill  |  Vertical Brightness & Volume Glass Sliders
-            Row(
-                modifier = Modifier.fillMaxWidth().height(152.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
+            // Row 3–4: Rotate/Cast + Focus Pill | Sculpted Crystal Brightness & Volume Sliders
+            Row(modifier = Modifier.fillMaxWidth().height(156.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        CircleQuickTile(glassState, Icons.Rounded.ScreenLockRotation, false, Color(0xFFFF453A), Modifier.weight(1f).fillMaxHeight()) {
+                        CircleQuickTile(glassState, Icons.Rounded.ScreenLockRotation, false, Color(0xFFFF5E57), Modifier.weight(1f).fillMaxHeight()) {
                             DeviceController.openSettingsAction(context, Settings.ACTION_DISPLAY_SETTINGS)
                         }
                         CircleQuickTile(glassState, Icons.Rounded.Cast, false, Color.White, Modifier.weight(1f).fillMaxHeight()) {
                             DeviceController.openSettingsAction(context, Settings.ACTION_CAST_SETTINGS)
                         }
                     }
+                    val dndSource = remember { MutableInteractionSource() }
                     LiquidGlassSurface(
                         state = glassState,
                         shape = CircleShape,
-                        tintOverride = if (telemetry.dndEnabled) Color(0xFF5E5CE6) else glassState.dominantTint,
-                        modifier = Modifier.fillMaxWidth().weight(1f).clickable {
-                            GlassHaptics.tick(view)
-                            DeviceController.openDndSettings(context)
-                        },
+                        showGrain = true,
+                        tintOverride = if (telemetry.dndEnabled) Color(0xFF5652DE) else glassState.dominantTint,
+                        extraAlpha = if (telemetry.dndEnabled) 0.36f else 0f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .axiomPressScale(dndSource, 0.94f)
+                            .clickable(interactionSource = dndSource, indication = null) {
+                                GlassHaptics.tick(view)
+                                DeviceController.openDndSettings(context)
+                            },
                     ) {
                         Row(
                             modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
@@ -242,12 +255,18 @@ fun ControlCenterScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Box(
-                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (telemetry.dndEnabled) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.14f),
+                                    )
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.22f), CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Rounded.Bedtime, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.Bedtime, null, tint = Color.White, modifier = Modifier.size(19.dp))
                             }
-                            Text("Do Not\nDisturb", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 15.sp)
+                            Text("Focus", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp)
                         }
                     }
                 }
@@ -276,7 +295,7 @@ fun ControlCenterScreen(
                 }
             }
 
-            // Row 5: EXACTLY 4 Symmetrical Circular Glass Toggles
+            // Row 5–6: Symmetrical 4x2 Optical Glass Quick Toggles
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 CircleQuickTile(glassState, Icons.Rounded.FlashlightOn, telemetry.torchEnabled, Color.White, Modifier.weight(1f).aspectRatio(1f)) {
                     DeviceController.toggleTorch(context)
@@ -284,18 +303,13 @@ fun ControlCenterScreen(
                 }
                 CircleQuickTile(glassState, Icons.Rounded.Timer, false, Color.White, Modifier.weight(1f).aspectRatio(1f)) {
                     runCatching {
-                        context.startActivity(
-                            android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_TIMERS)
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
+                        context.startActivity(android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_TIMERS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 }
                 CircleQuickTile(glassState, Icons.Rounded.Calculate, false, Color.White, Modifier.weight(1f).aspectRatio(1f)) {
                     runCatching {
-                        val calc = android.content.Intent.makeMainSelectorActivity(
-                            android.content.Intent.ACTION_MAIN,
-                            android.content.Intent.CATEGORY_APP_CALCULATOR,
-                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        val calc = android.content.Intent.makeMainSelectorActivity(android.content.Intent.ACTION_MAIN, android.content.Intent.CATEGORY_APP_CALCULATOR)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         context.startActivity(calc)
                     }
                 }
@@ -304,15 +318,14 @@ fun ControlCenterScreen(
                 }
             }
 
-            // Row 6: EXACTLY 4 Symmetrical Circular Glass Toggles (ZERO orphans!)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 CircleQuickTile(glassState, Icons.Rounded.Contrast, telemetry.darkMode, Color.White, Modifier.weight(1f).aspectRatio(1f)) {
                     DeviceController.openSettingsAction(context, Settings.ACTION_DISPLAY_SETTINGS)
                 }
-                CircleQuickTile(glassState, Icons.Rounded.BatterySaver, false, Color(0xFF34D36E), Modifier.weight(1f).aspectRatio(1f)) {
+                CircleQuickTile(glassState, Icons.Rounded.BatterySaver, false, Color(0xFF42E272), Modifier.weight(1f).aspectRatio(1f)) {
                     DeviceController.openSettingsAction(context, Settings.ACTION_BATTERY_SAVER_SETTINGS)
                 }
-                CircleQuickTile(glassState, Icons.Rounded.FiberManualRecord, false, Color(0xFFFF453A), Modifier.weight(1f).aspectRatio(1f)) {
+                CircleQuickTile(glassState, Icons.Rounded.FiberManualRecord, false, Color(0xFFFF5E57), Modifier.weight(1f).aspectRatio(1f)) {
                     DeviceController.openSettingsAction(context, Settings.ACTION_CAST_SETTINGS)
                 }
                 CircleQuickTile(glassState, Icons.Rounded.WifiTethering, false, Color.White, Modifier.weight(1f).aspectRatio(1f)) {
@@ -321,7 +334,7 @@ fun ControlCenterScreen(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
     }
 }
 
@@ -329,22 +342,37 @@ fun ControlCenterScreen(
 private fun ConnectivityCircle(
     icon: ImageVector,
     active: Boolean,
-    activeColor: Color,
+    activeTop: Color,
+    activeBottom: Color,
     onClick: () -> Unit,
 ) {
     val view = LocalView.current
+    val src = remember { MutableInteractionSource() }
+    val bgBrush = if (active) {
+        Brush.verticalGradient(listOf(activeTop, activeBottom))
+    } else {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.10f)))
+    }
     Box(
         modifier = Modifier
             .size(56.dp)
+            .axiomPressScale(src, 0.88f)
             .clip(CircleShape)
-            .background(if (active) activeColor else Color.White.copy(alpha = 0.16f))
-            .clickable {
+            .background(bgBrush)
+            .border(
+                width = 0.75.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = if (active) 0.56f else 0.30f), Color.Transparent),
+                ),
+                shape = CircleShape,
+            )
+            .clickable(interactionSource = src, indication = null) {
                 GlassHaptics.tick(view)
                 onClick()
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(25.dp))
     }
 }
 
@@ -358,22 +386,25 @@ private fun CircleQuickTile(
     onClick: () -> Unit,
 ) {
     val view = LocalView.current
+    val src = remember { MutableInteractionSource() }
     LiquidGlassSurface(
         state = glassState,
         shape = CircleShape,
-        tintOverride = if (active) Color.White else glassState.dominantTint,
-        extraAlpha = if (active) 0.72f else 0f,
-        modifier = modifier.clickable {
-            GlassHaptics.toggle(view, !active)
-            onClick()
-        },
+        tintOverride = if (active) Color(0xFFF6F9FF) else glassState.dominantTint,
+        extraAlpha = if (active) 0.80f else 0.02f,
+        modifier = modifier
+            .axiomPressScale(src, 0.90f)
+            .clickable(interactionSource = src, indication = null) {
+                GlassHaptics.toggle(view, !active)
+                onClick()
+            },
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (active) Color(0xFF0B162C) else activeTint.copy(alpha = 0.96f),
-                modifier = Modifier.size(26.dp),
+                tint = if (active) Color(0xFF0A1426) else activeTint.copy(alpha = 0.96f),
+                modifier = Modifier.size(25.dp),
             )
         }
     }
@@ -387,10 +418,12 @@ private fun VerticalGlassSlider(
     modifier: Modifier = Modifier,
     onValueChange: (Int) -> Unit,
 ) {
-    val fillFrac = (valuePercent / 100f).coerceIn(0.05f, 1f)
+    val fillFrac = (valuePercent / 100f).coerceIn(0.06f, 1f)
     LiquidGlassSurface(
         state = glassState,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(30.dp),
+        showGrain = true,
+        showShadow = !glassState.effectiveLite,
         modifier = modifier.pointerInput(Unit) {
             detectVerticalDragGestures { change, _ ->
                 change.consume()
@@ -405,13 +438,23 @@ private fun VerticalGlassSlider(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .fillMaxHeight(fillFrac)
-                    .background(Color.White.copy(alpha = 0.92f)),
-            )
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFDCEBFF).copy(alpha = 0.94f))),
+                    ),
+            ) {
+                // Crisp liquid meniscus highlight line at top of fill level
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.95f)),
+                )
+            }
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (fillFrac > 0.25f) Color(0xFF1F2B3F) else Color.White,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(26.dp),
+                tint = if (fillFrac > 0.25f) Color(0xFF1D293E) else Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(25.dp),
             )
         }
     }

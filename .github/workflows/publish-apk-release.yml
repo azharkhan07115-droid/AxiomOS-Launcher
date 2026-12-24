@@ -44,31 +44,25 @@ jobs:
           SIZE=$(ls -lh "$APK" | awk '{print $5}')
           echo "Prepared APK: $APK ($SIZE, SHA-256: $SHA)"
 
+          cat > /tmp/release_notes.md <<EOF
+          Direct APK download (no unzip needed).
+
+          - **File:** \`AxiomOS-Launcher-CPP20-NEON-offline.apk\` (${SIZE})
+          - **SHA-256:** \`${SHA}\`
+          - **Package ID:** \`com.axiomos.launcher.preview\` (debug-signed preview build)
+          - **Built from CI Run:** #${TARGET_RUN}
+          - **Zero compression (2–16 GB RAM):** 320 px icons, 180 px C++20 NEON frosted backdrop, full AGSL Liquid Glass refraction, shadows, 3D touch tilt, and 9 dp live modal blur.
+          - **Native engine (\`libaxiom_render.so\`, 16 KB \`0x4000\` aligned):** \`arm64-v8a\` NEON, \`armeabi-v7a\`, \`x86_64\`.
+          - **Offline verified (\`aapt2\`):** Zero \`INTERNET\`, zero \`REQUEST_INSTALL_PACKAGES\`, zero \`UPDATE_PACKAGES_WITHOUT_USER_ACTION\`. Only read-only \`ACCESS_NETWORK_STATE\` remains for local Wi-Fi/Cellular status icons.
+          EOF
+          sed -i 's/^          //' /tmp/release_notes.md
+
           TAG="latest-apk"
+          TITLE="AxiomOS Launcher — Zero-Compression Offline C++20 NEON APK"
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --repo "$REPO" --clobber
-            gh release edit "$TAG" --repo "$REPO" --latest \
-              --title "AxiomOS Launcher — Zero-Compression Offline C++20 NEON APK" \
-              --notes "Direct APK download (no unzip needed).
-
-- **File:** \`AxiomOS-Launcher-CPP20-NEON-offline.apk\` (${SIZE})
-- **SHA-256:** \`${SHA}\`
-- **Package ID:** \`com.axiomos.launcher.preview\` (debug-signed preview build)
-- **Built from CI Run:** #${TARGET_RUN}
-- **Zero compression (2–16 GB RAM):** 320 px icons, 180 px C++20 NEON frosted backdrop, full AGSL Liquid Glass refraction, shadows, 3D touch tilt, and 9 dp live modal blur.
-- **Native engine (\`libaxiom_render.so\`, 16 KB \`0x4000\` aligned):** \`arm64-v8a\` NEON, \`armeabi-v7a\`, \`x86_64\`.
-- **Offline verified (\`aapt2\`):** Zero \`INTERNET\`, zero \`REQUEST_INSTALL_PACKAGES\`, zero \`UPDATE_PACKAGES_WITHOUT_USER_ACTION\`. Only read-only \`ACCESS_NETWORK_STATE\` remains for local Wi-Fi/Cellular status icons."
+            gh release edit "$TAG" --repo "$REPO" --latest --title "$TITLE" --notes-file /tmp/release_notes.md
           else
-            gh release create "$TAG" "$APK" --repo "$REPO" --latest \
-              --title "AxiomOS Launcher — Zero-Compression Offline C++20 NEON APK" \
-              --notes "Direct APK download (no unzip needed).
-
-- **File:** \`AxiomOS-Launcher-CPP20-NEON-offline.apk\` (${SIZE})
-- **SHA-256:** \`${SHA}\`
-- **Package ID:** \`com.axiomos.launcher.preview\` (debug-signed preview build)
-- **Built from CI Run:** #${TARGET_RUN}
-- **Zero compression (2–16 GB RAM):** 320 px icons, 180 px C++20 NEON frosted backdrop, full AGSL Liquid Glass refraction, shadows, 3D touch tilt, and 9 dp live modal blur.
-- **Native engine (\`libaxiom_render.so\`, 16 KB \`0x4000\` aligned):** \`arm64-v8a\` NEON, \`armeabi-v7a\`, \`x86_64\`.
-- **Offline verified (\`aapt2\`):** Zero \`INTERNET\`, zero \`REQUEST_INSTALL_PACKAGES\`, zero \`UPDATE_PACKAGES_WITHOUT_USER_ACTION\`. Only read-only \`ACCESS_NETWORK_STATE\` remains for local Wi-Fi/Cellular status icons."
+            gh release create "$TAG" "$APK" --repo "$REPO" --latest --title "$TITLE" --notes-file /tmp/release_notes.md
           fi
           gh release view "$TAG" --repo "$REPO" --json url,assets

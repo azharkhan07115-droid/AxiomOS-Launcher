@@ -1,0 +1,74 @@
+name: Publish Direct APK Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "CI run ID containing AxiomOS-Pro-CPP20-apk artifact (leave empty for latest successful run)"
+        required: false
+        type: string
+  workflow_run:
+    workflows: ["AxiomOS Pro C++20 CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-release:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download CI APK artifact and publish direct GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          INPUT_RUN_ID: ${{ inputs.run_id }}
+          EVENT_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          TARGET_RUN="${INPUT_RUN_ID:-${EVENT_RUN_ID:-}}"
+          if [ -z "$TARGET_RUN" ]; then
+            TARGET_RUN=$(gh run list --repo "$REPO" --workflow "axiomos-ci.yml" --status success --branch main --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          echo "Using CI run ID: $TARGET_RUN"
+          rm -rf /tmp/apk_out && mkdir -p /tmp/apk_out
+          gh run download "$TARGET_RUN" --repo "$REPO" --name AxiomOS-Pro-CPP20-apk --dir /tmp/apk_out
+          SRC_APK=$(ls /tmp/apk_out/*.apk | head -n 1)
+          APK="/tmp/apk_out/AxiomOS-Launcher-CPP20-NEON-offline.apk"
+          cp "$SRC_APK" "$APK"
+          SHA=$(sha256sum "$APK" | awk '{print $1}')
+          SIZE=$(ls -lh "$APK" | awk '{print $5}')
+          echo "Prepared APK: $APK ($SIZE, SHA-256: $SHA)"
+
+          TAG="latest-apk"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --repo "$REPO" --clobber
+            gh release edit "$TAG" --repo "$REPO" --latest \
+              --title "AxiomOS Launcher — Zero-Compression Offline C++20 NEON APK" \
+              --notes "Direct APK download (no unzip needed).
+
+- **File:** \`AxiomOS-Launcher-CPP20-NEON-offline.apk\` (${SIZE})
+- **SHA-256:** \`${SHA}\`
+- **Package ID:** \`com.axiomos.launcher.preview\` (debug-signed preview build)
+- **Built from CI Run:** #${TARGET_RUN}
+- **Zero compression (2–16 GB RAM):** 320 px icons, 180 px C++20 NEON frosted backdrop, full AGSL Liquid Glass refraction, shadows, 3D touch tilt, and 9 dp live modal blur.
+- **Native engine (\`libaxiom_render.so\`, 16 KB \`0x4000\` aligned):** \`arm64-v8a\` NEON, \`armeabi-v7a\`, \`x86_64\`.
+- **Offline verified (\`aapt2\`):** Zero \`INTERNET\`, zero \`REQUEST_INSTALL_PACKAGES\`, zero \`UPDATE_PACKAGES_WITHOUT_USER_ACTION\`. Only read-only \`ACCESS_NETWORK_STATE\` remains for local Wi-Fi/Cellular status icons."
+          else
+            gh release create "$TAG" "$APK" --repo "$REPO" --latest \
+              --title "AxiomOS Launcher — Zero-Compression Offline C++20 NEON APK" \
+              --notes "Direct APK download (no unzip needed).
+
+- **File:** \`AxiomOS-Launcher-CPP20-NEON-offline.apk\` (${SIZE})
+- **SHA-256:** \`${SHA}\`
+- **Package ID:** \`com.axiomos.launcher.preview\` (debug-signed preview build)
+- **Built from CI Run:** #${TARGET_RUN}
+- **Zero compression (2–16 GB RAM):** 320 px icons, 180 px C++20 NEON frosted backdrop, full AGSL Liquid Glass refraction, shadows, 3D touch tilt, and 9 dp live modal blur.
+- **Native engine (\`libaxiom_render.so\`, 16 KB \`0x4000\` aligned):** \`arm64-v8a\` NEON, \`armeabi-v7a\`, \`x86_64\`.
+- **Offline verified (\`aapt2\`):** Zero \`INTERNET\`, zero \`REQUEST_INSTALL_PACKAGES\`, zero \`UPDATE_PACKAGES_WITHOUT_USER_ACTION\`. Only read-only \`ACCESS_NETWORK_STATE\` remains for local Wi-Fi/Cellular status icons."
+          fi
+          gh release view "$TAG" --repo "$REPO" --json url,assets

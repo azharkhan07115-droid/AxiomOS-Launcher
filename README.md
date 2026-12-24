@@ -1,58 +1,29 @@
-# AxiomOS Launcher v2.0
+# AxiomOS Pro (Personal Zero-Compression Offline Edition)
 
-An original, daily-driver **iOS 27 LiquidGlass-inspired Home Launcher** built for **Android 12–17 (API 31–37)** using **Kotlin + Jetpack Compose + GPU AGSL Shaders + a memory-safe native Rust Core** (zero C++).
+An ultra-smooth, **100% offline** Android home launcher engineered from MIT-licensed [Vitreo Launcher](https://github.com/sPROFFEs/vitreo-launcher) with a custom **C++20 ARM NEON native rendering engine (`libaxiom_render.so`)**, **zero visual compression across 2–16 GB RAM devices**, and **zero network, update, or tracking code**.
 
-## What's New in v2.0 (Real Daily-Driver + 4 GB RAM Overhaul)
+## Key Guarantees
 
-- **Real Paginated Home Screen (`HorizontalPager`)**
-  - **Today View (Page 0):** Weather, live RAM/Battery/Storage health card, real Android **`AppWidgetHost`** widgets, and `+ Add Android Widget`.
-  - **Main Home (Page 1):** Live ticking clock (`ACTION_TIME_TICK`), weather, compact media capsule, dismissible one-tap **Set AxiomOS as Default Home** banner, and customizable `4×2` / `5×2` app grid.
-  - **All Installed Apps (Pages 2..N):** Full `4×5` / `5×5` pages showing **every** installed app (zero 20-app cap), auto-synced via `ACTION_PACKAGE_ADDED`/`REMOVED`/`CHANGED`.
-  - **App Library (Last Page):** Native scrollable categorized library with search shortcut — zero gesture fighting.
-- **Persistent Folders, Move/Reorder & Editable Dock**
-  - Long-press any app to **Move Left/Right**, **Move to Next/Prev Page**, **Pin to Dock / Move to Home**, **Create Folder**, **Add to Folder**, **Hide**, **App Info**, or **Uninstall**.
-  - Expanded frosted glass Folder modal with inline title editing, remove-from-folder, and **Ungroup**.
-- **One-Tap Default Home Launcher Setup**
-  - Uses Android's official **`RoleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)`** dialog (with `ACTION_HOME_SETTINGS` fallback) via banner on Home and inside Settings.
-- **Zero Fake Status Bar**
-  - Uses Android's real transparent status bar by default (optional custom status bar toggle inside Settings → Liquid Glass).
-- **4 GB RAM Performance Pipeline (14.6× Smaller APK: 4.5 MB!)**
-  - **Auto Lite-Glass mode** detected when `totalMem <= 4.5 GiB` or `ActivityManager.isLowRamDevice` (user-overridable anytime).
-  - **22 KB crisp static WebP anime twilight wallpaper** by default (`720×1560`), with an optional compact **882 KB animated GIF mode** that pauses automatically on `ON_PAUSE`/`ON_STOP`.
-  - **Pre-blurred 1/8-res backdrop crossfade** (`~90×195` px computed once on `Dispatchers.IO`) — **zero per-frame full-screen `RenderEffect` blur pass**.
-  - Zero per-tile `Modifier.shadow`, single clean glass border, byte-capped 7 MB icon `LruCache`, and paused idle `SiriOrb27`/wave animations.
-  - **4.5 MB R8-shrunk, resource-shrunk, sideloadable Release APK** (down from 66 MB debug APK).
-- **Full iOS 27 *Device* Settings Hub (`SettingsScreen.kt`)**
-  - Live search filtering, Wi-Fi, Bluetooth, Mobile Network, Hotspot, Notifications, Sounds & Haptics, Focus/DND, About This Device (live RAM/storage/API/Hz/battery temp), Display & Wallpaper, Battery, Storage, Accessibility, Privacy, Default Home, Grid Columns (`4`/`5`), Restore Hidden Apps, Reset Home Layout, and Rust CRC32 preset backup copy.
+- **Zero Visual, Icon & Lighting Compression (2 GB – 16 GB RAM):**
+  - Identical **320 px** bundled app icons across every device tier.
+  - Identical **180 px** C++20 Gaussian-frosted wallpaper textures with anti-banding micro-dither across every device tier.
+  - Identical **full AGSL `RuntimeShader` Liquid Glass** refraction, chromatic dispersion, shadows (`3.dp`/`6.dp`), press scale, **3D touch tilt (`±2.5°`)**, and live **9 dp modal `BlurEffect`** across every API 33+ device tier.
+- **Systems-Engineering Optimization (Zero Visual Trade-Offs):**
+  - **C++20 RenderCore (`libaxiom_render.so`, `ANDROID_STL=none`, 16 KB `0x4000` ELF aligned):** 128-bit **ARM NEON** SIMD 4-column vertical sliding-window blur + vectorized anti-banding dither, branch-free horizontal interior loop, row-stride safety, and mutex-guarded reusable scratch buffer trimmed via `nativeTrimScratch()`.
+  - **Shared Immutable GPU `BitmapShader` Pool:** Eliminates 40–80 duplicate native `BitmapShader` allocations across panels by translating canvas space instead of mutating shared shaders.
+  - **ALU-Optimized AGSL Shader (`glass.agsl`):** Single SDF/normal evaluation per pixel and polynomial fresnel/specular (`x*x*x`) avoiding GPU `pow()` transcendentals.
+  - **Zero-Allocation Frame Rendering:** Pre-computed 192-point G2 continuous `IconShape` superellipse table + LRU `Path` cache; hoisted `Paint`/`Typeface`/`ColorMatrix`/`Path` in `IosAppIcons`, `LockScreenSurface`, and `LauncherTile`; pre-quantized `menuBlurEffects`; background daemon pre-warm of `glass.agsl`.
+  - **RAM-Tiered *Off-Screen* Cache & Prefetch Budgets:** Only non-visual cache sizes & `HorizontalPager` prefetch (`beyondViewportPageCount`) scale with RAM:
+    - **Smart Compact (≤ 3.5 GB):** 8 MB wallpapers / 6 MB icons / 2 MB thumbnails / `beyondViewportPageCount = 0`
+    - **Smart Balanced (3.5–6.5 GB):** 14 MB wallpapers / 10 MB icons / 4 MB thumbnails / `beyondViewportPageCount = 1`
+    - **Smart Ultra (≥ 6.5 GB):** 32 MB wallpapers / 20 MB icons / 8 MB thumbnails / `beyondViewportPageCount = 2`
+  - **Android 14–17 `onTrimMemory` Fix:** Responds to `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND` (plus legacy API 31–33 constants).
+  - **R8 Full Mode** enabled explicitly in `gradle.properties`.
+- **100% Offline Personal Edition:**
+  - Removed `INTERNET`, `REQUEST_INSTALL_PACKAGES`, and `UPDATE_PACKAGES_WITHOUT_USER_ACTION` permissions (cannot open sockets or transmit any data). Keeps read-only `ACCESS_NETWORK_STATE` solely for the local Status Bar & Control Center Wi-Fi/Cellular icons.
+  - Removed self-updater (`update/`), online RSS news feed (`news/`), HTTP client (`net/`), update UI, and news UI.
+  - Verified automatically in GitHub Actions CI via `aapt2 dump permissions`.
 
-## Tech Stack
+## License & Attribution
 
-| Layer | Technology |
-| :--- | :--- |
-| UI & Navigation | Kotlin 2.2.21, Jetpack Compose BOM `2025.12.01`, `HorizontalPager`, Material 3 |
-| Glass Engine | AGSL `RuntimeShader` (API 33–37) + Pre-blurred 1/8-res backdrop crossfade |
-| Native Core | Rust (`rust/axiom_core`) via JNI (`jni 0.21`), **16 KB aligned**, 0 C++ |
-| Wallpaper | 22 KB Static WebP default + optional 882 KB looping GIF + gyro parallax |
-| Persistence & Widgets | DataStore (`AxiomPreferences`, `AxiomLayoutStore`), `AppWidgetHost` |
-| Weather & Alerts | Free Open-Meteo HTTPS API + `NotificationListenerService` + `MediaSessionManager` |
-| CI/CD | GitHub Actions (`.github/workflows/android-ci.yml`) |
-
-## Build Locally
-
-```bash
-# 1. Test & cross-compile Rust core (requires Android NDK 28.2+ & Android Rust targets)
-cargo test --manifest-path rust/axiom_core/Cargo.toml
-bash tools/build_rust.sh
-
-# 2. Run unit tests, Android Lint & build R8-shrunk Release APK (~4.5 MB)
-./gradlew testDebugUnitTest lintDebug assembleRelease
-```
-
-## Download APK from GitHub Actions
-
-Open the **Actions** tab → select the latest **AxiomOS Launcher CI** run → download **`AxiomOS-Launcher-v2-release-apk`** (~4.5 MB, directly installable on Android 12–17).
-
-## Verification Notes
-
-- Verified locally & in CI: Rust unit tests (`cargo test`), JVM unit tests (`AxiomCoreTest`, `AxiomLayoutTest`), Android Lint (`lintDebug`), 16 KB ELF page-size alignment check (`0x4000`), and R8 Release APK build (`4.5 MB`).
-- Hardware note: no Android emulator / KVM is available in the cloud build VM, so real-device touch/FPS testing should be confirmed on your Android phone (especially 4 GB RAM devices).
+MIT License — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Built on top of MIT-licensed `sPROFFEs/vitreo-launcher`.

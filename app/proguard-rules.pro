@@ -1,4 +1,7 @@
--keep class com.axiomos.launcher.nativecore.AxiomRustBridge {
-    public static native *;
+# JSON is serialized explicitly, without reflection or field-name dependencies.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+-keep class dev.vitreo.launcher.graphics.AxiomNativeRender {
+    private static native *;
 }
--dontwarn com.axiomos.launcher.nativecore.**

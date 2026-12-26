@@ -77,7 +77,13 @@ fun Spotlight(records: List<AppRecord>, apps: Map<String, AppRecord>, suggestion
         Text(if (query.isBlank() && !alphabetical) "Suggestions" else "Apps", color = Color.White.copy(alpha = .7f),
             fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 9.dp, bottom = 10.dp))
         if (results.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-            Text("No Results", color = Color.White.copy(alpha = .7f), modifier = Modifier.padding(top = 40.dp))
+            GlassPanel(Modifier.fillMaxWidth(),radius=26f,tint=.46f,material=GlassMaterial.Regular) {
+                Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text("No Results",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
+                    Text("Try another app name",color=Color.White.copy(alpha=.8f),fontSize=14.sp)
+                    TextButton(onClick={onQueryChange("")}) { Text("Clear search",color=Color.White) }
+                }
+            }
         } else if (alphabetical) AlphabeticalApps(results, apps, onLaunch, onActions)
         else GlassPanel(Modifier.fillMaxWidth().heightIn(max = 470.dp), radius = 27f, material = GlassMaterial.Regular) {
             LazyVerticalGrid(GridCells.Fixed(4), Modifier.fillMaxWidth().padding(10.dp),

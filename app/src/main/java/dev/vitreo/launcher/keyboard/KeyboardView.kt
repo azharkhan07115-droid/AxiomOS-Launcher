@@ -81,7 +81,11 @@ internal class KeyboardView(context: Context) : LinearLayout(context) {
         val style = config.resolvedStyle(context)
         cyber = style == 3
         palette = colors(style)
-        setBackgroundColor(palette.panel)
+        background = if(cyber) ColorDrawable(palette.panel) else GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if(style==2) intArrayOf(0xff393d46.toInt(),0xff1c1e24.toInt())
+            else intArrayOf(0xffe9eef6.toInt(),0xffbec6d2.toInt())
+        ).apply { cornerRadii=floatArrayOf(dp(20).toFloat(),dp(20).toFloat(),dp(20).toFloat(),dp(20).toFloat(),0f,0f,0f,0f) }
         candidates = null
         if (language.profile.locale.language == "zh" && layer == Layer.Letters) {
             val strip = LinearLayout(context)
@@ -160,8 +164,16 @@ internal class KeyboardView(context: Context) : LinearLayout(context) {
     }
 
     private fun surface(fill: Int, special: Boolean) = GradientDrawable().apply {
-        setColor(fill)
-        cornerRadius = dp(if (cyber) 3 else 10).toFloat()
+        if (cyber) setColor(fill) else {
+            val hi = android.graphics.Color.rgb(
+                (Color.red(fill)+16).coerceAtMost(255),
+                (Color.green(fill)+16).coerceAtMost(255),
+                (Color.blue(fill)+16).coerceAtMost(255))
+            colors = intArrayOf(hi,fill)
+            orientation = GradientDrawable.Orientation.TOP_BOTTOM
+            setStroke(1, 0x55ffffff)
+        }
+        cornerRadius = dp(if (cyber) 3 else 12).toFloat()
         if (cyber) setStroke(dp(1), if (special) 0xffef425c.toInt() else 0xff246070.toInt())
     }
 

@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
@@ -173,6 +177,51 @@ class SpaceActivity : ComponentActivity() {
         }
     }
 
+    @Composable private fun PinPad() {
+        val letters = remember { listOf("", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ") }
+        Text("6–16 digits", fontSize=13.sp, color=Color(0xffc3ddf5))
+        Row(Modifier.semantics { contentDescription = "${value.length} digits entered" },
+            horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            repeat(maxOf(6,value.length)) { index ->
+                Box(Modifier.size(9.dp).border(1.dp,Color.White,CircleShape)
+                    .background(if(index<value.length) Color.White else Color.Transparent,CircleShape))
+            }
+        }
+        val scale=androidx.compose.ui.platform.LocalDensity.current.fontScale
+        BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+            val diameter=minOf(74.dp,(maxWidth-16.dp)/3)
+            Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                repeat(4) { r ->
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        repeat(3) { c ->
+                            val key = (r*3+c+1)%11
+                            if(key==10 || key==1 && r==3) {
+                                val remove = key!=10
+                                Box(Modifier.size(diameter).clip(CircleShape).clickable(enabled=!busy && value.isNotEmpty()){
+                                    value=if(remove)value.dropLast(1) else ""
+                                    error=""
+                                },contentAlignment=Alignment.Center) {
+                                    Text(if(remove)"Delete" else "Clear",color=Color.White,fontSize=(13f/scale.coerceAtLeast(1f)).sp)
+                                }
+                            } else {
+                                Column(Modifier.size(diameter).clip(CircleShape)
+                                    .background(Brush.verticalGradient(listOf(Color(0x52dbf4ff),Color(0x252b5683))))
+                                    .border(1.dp,Color(0x55e4f6ff),CircleShape)
+                                    .clickable(enabled=!busy && value.length<16){ value+=key.toString();error="" },
+                                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                                    Text(key.toString(),fontSize=(minOf(29f,diameter.value*.43f)/scale.coerceAtLeast(1f)).sp,
+                                        lineHeight=(diameter.value*.48f/scale.coerceAtLeast(1f)).sp,color=Color.White,fontWeight=FontWeight.Normal)
+                                    if(key!=0)Text(letters[key],fontSize=(10f/scale.coerceAtLeast(1f)).sp,
+                                        lineHeight=(12f/scale.coerceAtLeast(1f)).sp,letterSpacing=1.sp,color=Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Composable private fun Gate(){
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally,
             verticalArrangement=Arrangement.spacedBy(12.dp,Alignment.CenterVertically)){
@@ -189,11 +238,12 @@ class SpaceActivity : ComponentActivity() {
                 Text("Connect at least four dots",color=Color.White)
                 PatternGrid(value,!busy){value=it}
                 TextButton({value=""},enabled= !busy){Text("Clear pattern")}
+            }else if(mode=="PIN") {
+                PinPad()
             }else {
-                val pin=mode=="PIN"
-                OutlinedTextField(value,{if(it.length<=(if(pin)16 else 128) && (!pin || it.all{c->c in '0'..'9'}))value=it},
-                    singleLine=true,enabled= !busy,shape=RoundedCornerShape(20.dp),label={Text(if(pin)"PIN · 6–16 digits" else "Password · 8+ characters")},
-                    keyboardOptions=KeyboardOptions(keyboardType=if(pin)KeyboardType.NumberPassword else KeyboardType.Password),
+                OutlinedTextField(value,{if(it.length<=128)value=it},
+                    singleLine=true,enabled= !busy,shape=RoundedCornerShape(20.dp),label={Text("Password · 8+ characters")},
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
                     visualTransformation=PasswordVisualTransformation(),textStyle=LocalTextStyle.current.copy(color=Color.White))
             }
             if(error.isNotEmpty())Text(error,color=Color(0xffffc7c7))

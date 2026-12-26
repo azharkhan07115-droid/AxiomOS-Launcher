@@ -1094,12 +1094,13 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
                             NotificationCenter(::closeSurface, {
                                 runCatching { context.startActivity(SystemBridge.accessIntent(context)) }
                                     .onFailure { system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
-                            }, model::message, showStatusBar = appearance.homeStatusBar, onCamera = { utility("camera") })
+                            }, model::message, showStatusBar = appearance.homeStatusBar, onCamera = { utility("camera") },
+                                onEnable = { model.appearance(ui.layout.appearance.copy(notificationCenter = true)) })
                         }
                         Sheet.Licenses -> LicensesSheet(::closeSurface)
                         is Sheet.IconPicker -> IconPickerSheet(model, ui, current.app, ::closeSurface)
                         Sheet.Controls -> CompositionLocalProvider(LocalGlass provides LocalGlass.current.copy(appearance = controlMaterial)) { ControlCenter(ui.layout.appearance, MaterialTheme.colorScheme.background.luminance() < .5f, model::appearance,
-                            ::closeSurface, ::system, ::utility, { pushPage(Sheet.Settings) }, { pushPage(Sheet.Widgets) }, model::message) }
+                            ::closeSurface, ::system, ::utility, { pushPage(Sheet.Settings) }, { pushPage(Sheet.Widgets) }, model::message, onNotices = { pushPage(Sheet.Notifications) }) }
                         is Sheet.Folder -> {
                             val live = ui.layout.home.filterIsInstance<HomeEntry.Folder>().find { it.id == current.id }
                             var snapshot by remember(current.id) { mutableStateOf(live) }

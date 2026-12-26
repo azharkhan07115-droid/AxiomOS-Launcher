@@ -235,12 +235,13 @@ private fun NotificationMediaCard(context: Context, media: NowPlaying, onUtility
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NotificationCenter(onClose: () -> Unit, onAccess: () -> Unit, onError: (String) -> Unit,
-    showStatusBar: Boolean = false, onCamera: (() -> Unit)? = null) {
+    showStatusBar: Boolean = false, onCamera: (() -> Unit)? = null, onEnable: () -> Unit = {}) {
     val context = LocalContext.current
     val bridge by SystemBridge.state.collectAsStateWithLifecycle()
     val locked = context.getSystemService(KeyguardManager::class.java).isDeviceLocked
     var expanded by remember { mutableStateOf(emptySet<String>()) }
-    val now = LocalHomeClock.current.value
+    val homeTime = LocalHomeClock.current
+    val now by remember(homeTime) { derivedStateOf { homeTime.value / 60000L * 60000L } }
     val appearance = LocalGlass.current.appearance
     val reduced = appearance.reducedEffects
     val controller = remember { ControlCenterController(context) }
@@ -251,11 +252,12 @@ internal fun NotificationCenter(onClose: () -> Unit, onAccess: () -> Unit, onErr
     }
     DisposableEffect(controller) { onDispose { controller.stop() } }
 
+    val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 570 || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val datePattern = remember {
         try { DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEE, MMMM d") }
         catch (_: Exception) { "EEEE, MMMM d" }
     }
-    val dateText = remember(now, datePattern) {
+    val dateText = remember(now / 60000L, datePattern) {
         try {
             SimpleDateFormat(datePattern, Locale.getDefault()).format(Date(now))
                 .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
@@ -263,7 +265,7 @@ internal fun NotificationCenter(onClose: () -> Unit, onAccess: () -> Unit, onErr
             SimpleDateFormat("EEEE, MMMM d", Locale.ENGLISH).format(Date(now))
         }
     }
-    val timeText = remember(now) {
+    val timeText = remember(now / 60000L) {
         SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", Locale.getDefault()).format(Date(now))
     }
 
@@ -277,22 +279,31 @@ internal fun NotificationCenter(onClose: () -> Unit, onAccess: () -> Unit, onErr
                 Text("Notification Center", Modifier.weight(1f), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 IconButton(onClick = onClose) { ControlSymbol(Icons.Outlined.Close, "Close", tint = Color.White) }
             }
-            Text(dateText, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Medium,
+            if (!short) Text(dateText, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Medium,
                 style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .4f), Offset(0f, 2f), 10f)),
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
             Text(timeText, color = Color.White,
-                fontSize = if (LocalCyber.current) 68.sp else 76.sp, letterSpacing = (-2).sp,
+                fontSize = if (short) 32.sp else if (LocalCyber.current) 68.sp else 76.sp, letterSpacing = (-2).sp,
                 fontWeight = if (LocalCyber.current) FontWeight.Light else FontWeight.SemiBold,
                 style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .45f), Offset(0f, 3f), 14f)),
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp))
 
-            if (!bridge.access) {
-                GlassPanel(Modifier.fillMaxWidth(), material = GlassMaterial.Regular) {
+            if (!appearance.notificationCenter || !bridge.access) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                GlassPanel(Modifier.fillMaxWidth(), radius = 28f, tint=.36f, material = GlassMaterial.Regular) {
                     Column(Modifier.padding(20.dp)) {
+                        ControlSymbol(Icons.Outlined.Notifications, null, Modifier.padding(bottom=12.dp).size(32.dp), tint=Color.White)
+                        if (!appearance.notificationCenter) {
+                            Text("Alerts at a glance", fontWeight = FontWeight.SemiBold, fontSize=21.sp)
+                            Text("Swipe down from the top left of Home to read alerts. Android notification access is required. You can turn this off in AxiomOS Settings.",fontSize=14.sp,modifier=Modifier.padding(vertical=12.dp))
+                            Button(onClick=onEnable) { Text("Enable Notification Center") }
+                        } else {
                         Text("Your notifications, on Home", fontWeight = FontWeight.SemiBold)
                         Text("Allow notification access in Android Settings to see and dismiss alerts here. Content stays on this device and is never saved by AxiomOS.", fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
                         TextButton(onClick = onAccess, modifier = Modifier.testTag("notification_access")) { Text("Open Android Settings") }
+                        }
                     }
+                }
                 }
             } else if (locked) {
                 Text("Unlock your device to view notifications", color = Color.White, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -342,7 +353,7 @@ internal fun NotificationCenter(onClose: () -> Unit, onAccess: () -> Unit, onErr
                                         }
                                         Text(notice.app, Modifier.weight(1f).padding(start = 10.dp), fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        val timeSpan = remember(notice.time) {
+                                        val timeSpan = remember(notice.time, now/60000L) {
                                             if (notice.time > 0) android.text.format.DateUtils.getRelativeTimeSpanString(notice.time, System.currentTimeMillis(), 60_000L).toString()
                                             else DateFormat.getTimeFormat(context).format(Date(notice.time))
                                         }
@@ -355,7 +366,7 @@ internal fun NotificationCenter(onClose: () -> Unit, onAccess: () -> Unit, onErr
                                         lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     if (notice.text.isNotEmpty()) Text(notice.text, fontSize = 14.sp, lineHeight = 19.sp,
                                         color = LocalGlassContentColor.current.copy(alpha = .85f), maxLines = if (notice.key in expanded) 12 else 2, overflow = TextOverflow.Ellipsis)
-                                    if (notice.actions.isNotEmpty() || notice.key in expanded) {
+                                    if (notice.text.isNotEmpty() || notice.actions.isNotEmpty() || notice.key in expanded) {
                                         Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             TextButton(onClick = { expanded = if (notice.key in expanded) expanded - notice.key else expanded + notice.key },
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), modifier = Modifier.height(30.dp)) {

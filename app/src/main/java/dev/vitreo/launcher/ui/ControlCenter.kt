@@ -219,7 +219,7 @@ private fun ControlSlider(title: String, icon: ImageVector, value: Float, enable
 @Composable
 fun ControlCenter(appearance: Appearance, dark: Boolean, onAppearance: (Appearance) -> Unit,
     onClose: () -> Unit, onSystem: (String) -> Unit, onUtility: (String) -> Unit,
-    onSettings: () -> Unit, onWidgets: () -> Unit, onError: (String) -> Unit) {
+    onSettings: () -> Unit, onWidgets: () -> Unit, onError: (String) -> Unit, onNotices: () -> Unit = {}) {
     val context = LocalContext.current
     val cyber = LocalCyber.current
     val classic = !cyber && appearance.iosClassic
@@ -301,6 +301,17 @@ fun ControlCenter(appearance: Appearance, dark: Boolean, onAppearance: (Appearan
                     ControlSymbol(if (classic && pager.currentPage != 0) Icons.Outlined.ChevronLeft else if (editing) Icons.Outlined.Check else if (classic) Icons.Outlined.MoreHoriz else Icons.Outlined.Add,
                         if (classic && pager.currentPage != 0) "Back to controls" else if (editing) "Done" else "Edit controls", tint = Color.White)
                 }
+                ControlIconButton(onClick = onNotices) {
+                    ControlSymbol(Icons.Outlined.Notifications, "Open Notification Center", Modifier.size(23.dp), tint = Color.White)
+                }
+                ControlIconButton(onClick = {
+                    val imm = context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                    val own = android.content.ComponentName(context, dev.vitreo.launcher.keyboard.VitreoKeyboard::class.java)
+                    if (imm.enabledInputMethodList.any { it.component == own }) imm.showInputMethodPicker()
+                    else onSystem(Settings.ACTION_INPUT_METHOD_SETTINGS)
+                }) {
+                    ControlSymbol(Icons.Outlined.Keyboard, "Choose keyboard", Modifier.size(24.dp), tint = Color.White)
+                }
                 Spacer(Modifier.weight(1f))
                 if (!classic) ControlIconButton(onClick = { onSystem(Settings.ACTION_BATTERY_SAVER_SETTINGS) }) {
                     ControlSymbol(Icons.Outlined.PowerSettingsNew, "Android power settings", Modifier.size(23.dp), tint = Color.White)
@@ -311,6 +322,10 @@ fun ControlCenter(appearance: Appearance, dark: Boolean, onAppearance: (Appearan
                 if (device.wifi == true) StatusWifi(Modifier.size(19.dp), "Wi-Fi enabled", Color.White)
                 else if (device.airplane == true) ControlSymbol(Icons.Outlined.AirplanemodeActive, "Airplane mode", Modifier.size(19.dp), tint = Color.White)
                 Spacer(Modifier.weight(1f))
+                val homeTime = LocalHomeClock.current
+                val minute by remember(homeTime) { derivedStateOf { homeTime.value / 60000L } }
+                val label = remember(minute) { DateFormat.getTimeFormat(context).format(java.util.Date(minute*60000L)) }
+                Text(label, Modifier.padding(end=10.dp),color=Color.White,fontSize=14.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
                 SystemBatteryIndicator(tint = Color.White)
             }
             Row(Modifier.weight(1f)) {

@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 class SpaceDeviceTest {
     @get:Rule val compose = createEmptyComposeRule()
     private fun input(v:String) { compose.onNode(hasSetTextAction()).performTextReplacement(v) }
+    private fun pin(digits:String) { digits.forEach { click(it.toString()) } }
     private fun click(s:String) { compose.onNodeWithText(s).performScrollTo().performClick() }
     private fun expect(s:String) {
         compose.waitUntil(30000) { compose.onAllNodesWithText(s).fetchSemanticsNodes().isNotEmpty() }
@@ -30,20 +31,22 @@ class SpaceDeviceTest {
             click("Set lock")
             expect("Didn’t match. Start again.")
             click("PIN")
-            input("143257")
+            pin("6")
+            click("Delete")
+            pin("143257")
             click("Continue")
-            input("143257")
+            pin("143257")
             click("Set lock")
             expect("Edit shortcuts")
         }
         ActivityScenario.launch(SpaceActivity::class.java).use {
             expect("Enter PIN")
             compose.onNodeWithText("Edit shortcuts").assertDoesNotExist()
-            input("143258")
+            pin("143258")
             click("Unlock")
             expect("Incorrect PIN.")
             compose.onNodeWithText("Edit shortcuts").assertDoesNotExist()
-            input("143257")
+            pin("143257")
             click("Unlock")
             expect("Edit shortcuts")
         }

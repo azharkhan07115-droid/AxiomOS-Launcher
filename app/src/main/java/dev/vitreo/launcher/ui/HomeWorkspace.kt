@@ -35,7 +35,7 @@ internal fun HomeWorkspace(page: HomeGridPage, rows: Int, rowHeight: Float, icon
     val reduced = LocalGlass.current.appearance.reducedEffects
     val cyber = LocalCyber.current
     val arrival = LocalHomeArrival.current
-    var origin by remember { mutableStateOf(Offset.Zero) }
+    val origin = remember { mutableStateOf(Offset.Zero) }
     val scroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = (if (cyber) 18f else IosDesign.HomeInset).dp)) {
         val cellWidth = maxWidth / GRID_COLUMNS
@@ -45,17 +45,19 @@ internal fun HomeWorkspace(page: HomeGridPage, rows: Int, rowHeight: Float, icon
             val offset = animateIntOffsetAsState(target, if (reduced) tween(0) else LauncherMotion.panel(cyber), label = "home cell")
             return Modifier.offset { offset.value }
         }
-        Box(Modifier.fillMaxWidth().verticalScroll(scroll, enabled = (rows * rowHeight).dp > maxHeight + 1.dp)
+        val scrollable = (rows * rowHeight).dp > maxHeight + 1.dp
+        Box(Modifier.fillMaxWidth().then(if (scrollable) Modifier.verticalScroll(scroll) else Modifier)
             .height((rows * rowHeight).dp).onGloballyPositioned {
-                origin = it.positionInRoot()
-                onContentBounds(Rect(origin, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())))
+                val position = it.positionInRoot()
+                origin.value = position
+                onContentBounds(Rect(position, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())))
             }) {
             val hero = !editing && !cyber && !LocalGlass.current.appearance.iosClassic &&
                 page.clockPlacement?.let { it.column==0 && it.row==0 && it.columns==2 && it.rows==2 }==true &&
                 page.calendarPlacement?.let { it.column==2 && it.row==0 && it.columns==2 && it.rows==2 }==true &&
                 rowHeight >= 84 && density.fontScale <= 1.2f
             if (hero) {
-                HomeTimeContent { tick -> CrystalHero(tick, Modifier.fillMaxWidth().height((rowHeight*2).dp)
+                HomeMinuteContent { tick -> CrystalHero(tick, Modifier.fillMaxWidth().height((rowHeight*2).dp)
                     .testTag("home_builtin_widgets"), onClock, onCalendar) }
             } else if (page.clockPlacement != null || page.calendarPlacement != null) {
                 Box(Modifier.fillMaxSize().testTag("home_builtin_widgets")) {
@@ -99,8 +101,8 @@ internal fun HomeWorkspace(page: HomeGridPage, rows: Int, rowHeight: Float, icon
             page.apps.forEach { cell -> key(cell.entry.id) {
                 LauncherTile(cell.entry, apps, iconSize.dp, showLabels,
                     position(cell.column, cell.row).width(cellWidth).height(rowHeight.dp)
-                        .then(homeArrival(origin + with(density) { Offset((cellWidth * (cell.column + .5f)).toPx(), (rowHeight.dp * cell.row + iconSize.dp / 2).toPx()) },
-                            with(density) { iconSize.dp.toPx() }, cell.entry.id)).testTag("home_entry:${cell.entry.id}"),
+                        .then(homeArrival(with(density) { Offset((cellWidth * (cell.column + .5f)).toPx(), (rowHeight.dp * cell.row + iconSize.dp / 2).toPx()) },
+                            with(density) { iconSize.dp.toPx() }, cell.entry.id, origin)).testTag("home_entry:${cell.entry.id}"),
                     editing, draggedApp == cell.entry.id, onClick = { onOpen(cell.entry, it) },
                     onActions = { onActions(cell.entry, it) }, onBounds = { onBounds(cell.entry.id, it) },
                     onRemove = { onRemove(cell.entry) }, groupingHover = groupingHover == cell.entry.id, groupingTarget = groupingTarget == cell.entry.id)

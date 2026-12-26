@@ -16,11 +16,14 @@ val LocalHomeArrival = staticCompositionLocalOf {
 }
 
 @Composable
-fun homeArrival(center: Offset, iconSize: Float, entryId: String): Modifier {
+fun homeArrival(localCenter: Offset, iconSize: Float, entryId: String, origin: State<Offset>? = null): Modifier {
     val motion = LocalHomeArrival.current
     if (!motion.enabled) return Modifier
     return Modifier.graphicsLayer {
-        val p = homeArrivalProgress(center.x, center.y, motion.width, motion.height, motion.progress.value)
+        val timeline = motion.progress.value
+        // Pager movement must not invalidate every home icon after the reveal settles.
+        val center = if (timeline < 1f && origin != null) localCenter + origin.value else localCenter
+        val p = homeArrivalProgress(center.x, center.y, motion.width, motion.height, timeline)
         val offset = homeArrivalOffset(center.x, center.y, motion.width, motion.height, iconSize, p)
         translationX = offset.x; translationY = offset.y
         val appSettle = if (entryId == motion.launchOrigin) motion.appDepth.value * .045f else 0f

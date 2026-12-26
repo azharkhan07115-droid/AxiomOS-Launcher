@@ -156,6 +156,7 @@ class AppCatalog(private val context: Context) {
             synchronized(source) {
                 cachedArtwork(record) ?: runCatching { rasterizeAppIcon(source.load()) }.getOrNull()?.also {
                     // An updated package has its own cache key. Keep live Compose bitmaps valid.
+                    it.first.prepareToDraw()
                     icons.put(record.iconRevision, it)
                 }
             }

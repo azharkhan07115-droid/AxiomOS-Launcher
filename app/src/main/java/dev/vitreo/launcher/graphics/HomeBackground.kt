@@ -23,6 +23,7 @@ object HomeBackground {
             canvas.drawBitmap(source, null, RectF(left, top, left + source.width * cover, top + source.height * cover), Paint(Paint.FILTER_BITMAP_FLAG))
             canvas.drawColor(Color.argb((appearance.wallpaperDim * 255).roundToInt(), 0, 0, 0))
             if (appearance.themePreset == 1) drawCyber(canvas, w.toFloat(), h.toFloat(), density * scale)
+            bitmap.prepareToDraw()
         }
     }
 

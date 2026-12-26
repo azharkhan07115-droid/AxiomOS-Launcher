@@ -16,13 +16,19 @@ internal object BundledArtwork {
     fun peek(id: Int): Bitmap? = cache.get(id)
     fun load(context: Context, id: Int): Bitmap? = synchronized(decodeLock) {
         cache.get(id) ?: runCatching {
-            val decoded = checkNotNull(BitmapFactory.decodeResource(context.resources, id,
-                BitmapFactory.Options().apply { inScaled = false }))
-            val scale = minOf(1f, (if (DevicePerformanceTier.economy) 192f else FULL_ICON_MAX_PX) / maxOf(decoded.width, decoded.height))
+            val target = if (DevicePerformanceTier.economy) 192f else FULL_ICON_MAX_PX
+            val opts = BitmapFactory.Options().apply { inScaled = false; inJustDecodeBounds = true }
+            BitmapFactory.decodeResource(context.resources, id, opts)
+            opts.inJustDecodeBounds = false
+            while (maxOf(opts.outWidth, opts.outHeight) / (2 * opts.inSampleSize.coerceAtLeast(1)) >= target) {
+                opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
+            }
+            val decoded = checkNotNull(BitmapFactory.decodeResource(context.resources, id, opts))
+            val scale = minOf(1f, target / maxOf(decoded.width, decoded.height))
             if (scale == 1f) decoded else Bitmap.createScaledBitmap(decoded,
                 (decoded.width * scale).toInt().coerceAtLeast(1),
                 (decoded.height * scale).toInt().coerceAtLeast(1), true).also { decoded.recycle() }
-        }.getOrNull()?.also { cache.put(id, it) }
+        }.getOrNull()?.also { it.prepareToDraw(); cache.put(id, it) }
     }
     fun clear() { cache.evictAll() } // Never wait for IO or recycle art still on screen.
 }

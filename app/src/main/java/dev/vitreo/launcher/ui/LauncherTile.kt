@@ -49,8 +49,8 @@ private fun systemArtwork(app: AppRecord?): Pair<android.graphics.Bitmap, androi
     if (app.icon != null) return app.icon to app.monochromeIcon
     val catalog = LocalAppCatalog.current ?: return null
     val artwork = remember(catalog, app) { mutableStateOf(catalog.cachedArtwork(app)) }
-    LaunchedEffect(catalog, app) {
-        if (artwork.value == null) artwork.value = catalog.loadArtwork(app)
+    if (artwork.value == null) LaunchedEffect(catalog, app) {
+        artwork.value = catalog.loadArtwork(app)
     }
     return artwork.value
 }
@@ -173,7 +173,7 @@ fun EntryIcon(entry: HomeEntry, apps: Map<String, AppRecord>, size: Dp, modifier
 @Composable
 fun LauncherTile(entry: HomeEntry, apps: Map<String, AppRecord>, iconSize: Dp, labels: Boolean,
     modifier: Modifier = Modifier, editing: Boolean = false, dragging: Boolean = false,
-    onClick: (Rect?) -> Unit, onActions: (Rect?) -> Unit, onBounds: (Rect) -> Unit = {}, onRemove: (() -> Unit)? = null, groupingHover: Boolean = false, groupingTarget: Boolean = false) {
+    onClick: (Rect?) -> Unit, onActions: (Rect?) -> Unit, onBounds: ((Rect) -> Unit)? = null, onRemove: (() -> Unit)? = null, groupingHover: Boolean = false, groupingTarget: Boolean = false) {
     val appearance = LocalGlass.current.appearance
     val cyber = LocalCyber.current
     val isJiggling = editing && !dragging && !appearance.reducedEffects && !cyber
@@ -214,7 +214,9 @@ fun LauncherTile(entry: HomeEntry, apps: Map<String, AppRecord>, iconSize: Dp, l
     val palette = LocalCyberPalette.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
-    var iconBounds by remember { mutableStateOf<Rect?>(null) }
+    // Bounds are needed only when opening an item or its context menu.
+    val iconCoordinates = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    fun iconBounds() = iconCoordinates[0]?.takeIf { it.isAttached }?.boundsInRoot()
     val glitchTrigger = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(pressed) {
@@ -229,7 +231,7 @@ fun LauncherTile(entry: HomeEntry, apps: Map<String, AppRecord>, iconSize: Dp, l
     val groupScale by animateFloatAsState(if (groupingTarget) 1.13f else if (groupingHover) 1.06f else 1f,
         if (appearance.reducedEffects) tween(0) else spring(dampingRatio = .86f, stiffness = 550f), label = "folder drop target")
     val contentColor = LocalGlassContentColor.current
-    Column(modifier.onGloballyPositioned { onBounds(it.boundsInRoot()) }
+    Column(modifier.then(if (onBounds == null) Modifier else Modifier.onGloballyPositioned { onBounds(it.boundsInRoot()) })
         .semantics {
             if (!labels) contentDescription = label
             if (entry is HomeEntry.App && apps[entry.id] == null) stateDescription = "Unavailable"
@@ -240,12 +242,12 @@ fun LauncherTile(entry: HomeEntry, apps: Map<String, AppRecord>, iconSize: Dp, l
                     glitchTrigger.animateTo(0f, tween(160, easing = LinearEasing))
                 }
             }
-            onClick(iconBounds)
+            onClick(iconBounds())
         },
-            onLongClickLabel = "Actions for $label", onLongClick = if (editing) null else ({ onActions(iconBounds) }))
+            onLongClickLabel = "Actions for $label", onLongClick = if (editing) null else ({ onActions(iconBounds()) }))
         .alpha(if (dragging) 0f else if (entry is HomeEntry.App && apps[entry.id] == null) .5f else 1f)
         .padding(top = 7.dp, bottom = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.onGloballyPositioned { iconBounds = it.boundsInRoot() }.graphicsLayer {
+        Box(Modifier.onGloballyPositioned { iconCoordinates[0] = it }.graphicsLayer {
             translationX = if (groupingHover) 0f else jitterX.value.dp.toPx()
             translationY = if (groupingHover) 0f else jitterY.value.dp.toPx()
             rotationZ = if (groupingHover) 0f else angle.value

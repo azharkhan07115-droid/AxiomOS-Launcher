@@ -34,6 +34,16 @@ fun HomeTimeContent(content: @Composable (Long) -> Unit) {
     content(LocalHomeClock.current.value)
 }
 
+@Composable
+private fun homeMinute(): Long {
+    val clock = LocalHomeClock.current
+    val minute by remember(clock) { derivedStateOf { clock.value / 60_000L } }
+    return minute * 60_000L
+}
+
+@Composable
+fun HomeMinuteContent(content: @Composable (Long) -> Unit) = content(homeMinute())
+
 /** Bundled SVG Stack artwork; see third_party/svgstack and the APK's license notice. */
 fun commonIconKind(packageName: String): String? = when (packageName) {
     "com.android.dialer", "com.google.android.dialer", "com.samsung.android.dialer", "org.fossify.phone" -> "phone"
@@ -86,8 +96,8 @@ fun IosAppIcon(kind: String, style: Int, tint: Color, modifier: Modifier = Modif
             .2126f * tint.blue, .7152f * tint.blue, .0722f * tint.blue, 0f, 0f,
             0f, 0f, 0f, 1f, 0f)))
     }
-    BoxWithConstraints(modifier) {
-        val scale = maxWidth.value / 60f
+    // Only the date's text sizes and the translucent preset need subcomposition.
+    @Composable fun Body(scale: Float) {
         val textScale = scale / LocalDensity.current.fontScale
         if (style == 3) GlassPanel(Modifier.fillMaxSize(), radius = 15f * scale, tint = .1f) {}
         if (artwork == R.drawable.ios_contacts) {
@@ -95,10 +105,11 @@ fun IosAppIcon(kind: String, style: Int, tint: Color, modifier: Modifier = Modif
                 alpha = if (style == 3) .72f else 1f)
         } else {
             val context = LocalContext.current
-            val bitmap by produceState(BundledArtwork.peek(artwork), artwork) {
-                if (value == null) value = withContext(Dispatchers.IO) { BundledArtwork.load(context.applicationContext, artwork) }
+            val cached = remember(artwork) { mutableStateOf(BundledArtwork.peek(artwork)) }
+            if (cached.value == null) LaunchedEffect(artwork) {
+                cached.value = withContext(Dispatchers.IO) { BundledArtwork.load(context.applicationContext, artwork) }
             }
-            bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), colorFilter = monochrome,
+            cached.value?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), colorFilter = monochrome,
                 alpha = if (style == 3) .72f else 1f) }
         }
         if (style == 1) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .16f)))
@@ -141,7 +152,7 @@ fun IosAppIcon(kind: String, style: Int, tint: Color, modifier: Modifier = Modif
                 if (seconds) drawCircle(Color(0xffff9500), size.width * .010f, center)
             }
         } else if (kind == "calendar") {
-            val time = LocalHomeClock.current.value
+            val time = homeMinute()
             val cal = remember(time) { Calendar.getInstance().apply { timeInMillis = time } }
             val ink = if (style == 0) Color(0xff171719) else if (style == 2) tint else Color.White
             val locale = Locale.getDefault()
@@ -154,5 +165,10 @@ fun IosAppIcon(kind: String, style: Int, tint: Color, modifier: Modifier = Modif
                     fontWeight = FontWeight.Light, lineHeight = (33 * textScale).sp)
             }
         }
+    }
+    if (kind == "calendar" || style == 3) {
+        BoxWithConstraints(modifier) { Body(maxWidth.value / 60f) }
+    } else {
+        Box(modifier) { Body(1f) }
     }
 }

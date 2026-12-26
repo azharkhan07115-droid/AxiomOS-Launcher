@@ -165,7 +165,8 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
     var revealWidget by remember { mutableIntStateOf(-1) }
     var folderTarget by remember { mutableStateOf<String?>(null) }
     var folderAnchor by remember { mutableStateOf(TransformOrigin.Center) }
-    val cellBounds = remember { mutableStateMapOf<HomeCellKey, Rect>() }
+    // Gesture handlers access this map only on the UI thread, never during composition.
+    val cellBounds = remember { mutableMapOf<HomeCellKey, Rect>() }
     val homeContents = remember { mutableStateMapOf<Int, Rect>() }
     fun recordBounds(id: String, rect: Rect?, page: Int) {
         val key = HomeCellKey(page, id)
@@ -243,15 +244,11 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
     }
     val dockHeight = if (appearance.themePreset == 1) maxOf(91f, geometry.iconSize + 28f) else IosDesign.dockHeight(geometry.iconSize)
     val footerHeight = (dockHeight + if (appearance.themePreset == 1) 51f else 54f).dp
-    val dockVisibility = remember { Animatable(1f) }
-    val dockHidden by remember { derivedStateOf { dockVisibility.value <= .001f } }
-    LaunchedEffect(pager, homePages, appearance.reducedEffects) {
-        snapshotFlow { homeChromeVisibility(pager.currentPage + pager.currentPageOffsetFraction, homePages) to pager.isScrollInProgress }
-            .collectLatest { (visible, followingFinger) ->
-                if (followingFinger || appearance.reducedEffects) dockVisibility.snapTo(visible)
-                else dockVisibility.animateTo(visible, LauncherMotion.close())
-            }
+    // Follow the finger in the graphics layer without dispatching a coroutine per frame.
+    val dockVisibility = remember(pager, homePages) {
+        derivedStateOf { homeChromeVisibility(pager.currentPage + pager.currentPageOffsetFraction, homePages) }
     }
+    val dockHidden by remember(dockVisibility) { derivedStateOf { dockVisibility.value <= .001f } }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { model.preparePhoto(it) } }
     LaunchedEffect(photoDraft) {
         if (photoDraft != null) sheet = Sheet.Wallpaper
@@ -772,7 +769,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
     val palette = CyberColors.forFaction(appearance.cyberFaction)
     val wallpaperText = if (appearance.themePreset == 1) palette.text else if (lightWallpaper) Color(0xff151518) else Color.White
     val cyberPhase = cyberAmbientPhase(appearance, sheet == null && !launching && !editing)
-    val glassMotion = remember(pager, arrivalProgress) { derivedStateOf {
+    val glassMotion = remember(pager, arrivalProgress, dockVisibility) { derivedStateOf {
         listOf(pager.currentPage + pager.currentPageOffsetFraction, dockVisibility.value, departure.value, arrivalProgress.value)
     } }
     val glassShaderReady = rememberGlassShaderReadiness {
@@ -905,7 +902,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
                         translationY = (1f - p) * size.height
                     }) {
                     HomePageControl({ pager.currentPage + pager.currentPageOffsetFraction }, homePages,
-                        editing || pager.isScrollInProgress, ::openSearch)
+                        editing || (homePages > 1 && pager.isScrollInProgress), ::openSearch)
                     if (appearance.themePreset == 1 && dev.vitreo.launcher.core.CYBER_EFFECT_QUICKHACK_DOCK in appearance.cyberNightEffects) {
                         CyberQuickhackDock(
                             palette = palette,

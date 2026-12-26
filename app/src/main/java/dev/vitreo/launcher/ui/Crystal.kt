@@ -39,8 +39,9 @@ private val edge = Brush.linearGradient(listOf(Color(0xe5ffffff),Color(0x518bb9e
 internal fun Modifier.rim(shape:Shape)=border(1.dp,edge,shape)
 private val sheen=Brush.verticalGradient(listOf(Color(0x78ceeaff),Color(0x57255086),Color(0x86051c37),Color(0x924470a7)))
 internal fun Modifier.crystalIcon(shape:Shape,size:Dp,solid:Boolean):Modifier =
-    clip(shape).background(if(solid) Color(0xff0e2d50) else Color(0x5916355e))
-        .background(sheen).rim(shape).padding(size*.123f).clip(IconShape)
+    clip(if(dev.vitreo.launcher.graphics.DevicePerformanceTier.economy) RoundedCornerShape(24) else shape).background(if(solid) Color(0xff0e2d50) else Color(0x5916355e))
+        .background(sheen).rim(if(dev.vitreo.launcher.graphics.DevicePerformanceTier.economy) RoundedCornerShape(24) else shape)
+        .padding(size*.123f).clip(if(dev.vitreo.launcher.graphics.DevicePerformanceTier.economy) RoundedCornerShape(24) else IconShape)
 
 @Composable internal fun Modifier.settingsBackdrop():Modifier {
     val env=LocalGlass.current

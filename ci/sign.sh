@@ -5,24 +5,11 @@ dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 mkdir -p out
 export VITREO_STORE_FILE="$dir/launcher.p12"
-if [[ -n "$VITREO_KEYSTORE_BASE64" ]]; then
-  printf '%s' "$VITREO_KEYSTORE_BASE64" | base64 -d > "$VITREO_STORE_FILE"
-else
-  [[ -z "$VITREO_STORE_PASSWORD$VITREO_KEY_ALIAS$VITREO_KEY_PASSWORD" ]] || exit 1
-  versions=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
-  if grep -q '^axiomos-v' <<< "$versions"; then
-    echo "Restore your existing release key in the four signing secrets before updating."
-    exit 1
-  fi
-  pass=$(openssl rand -hex 32)
-  echo "::add-mask::$pass"
-  export VITREO_STORE_PASSWORD="$pass" VITREO_KEY_PASSWORD="$pass" VITREO_KEY_ALIAS=axiomos
-  keytool -genkeypair -alias axiomos -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=AxiomOs Launcher' -storetype PKCS12 -keystore "$VITREO_STORE_FILE" -storepass:env VITREO_STORE_PASSWORD
-  printf '%s' "$pass" > "$dir/password.txt"
-  tar -C "$dir" -cf - launcher.p12 password.txt | openssl cms -encrypt -binary -aes-256-cbc -outform DER -out out/AxiomOs-signing.cms signing/recovery.crt
-  openssl cms -cmsout -inform DER -in out/AxiomOs-signing.cms -noout
-fi
-unset GH_TOKEN VITREO_KEYSTORE_BASE64
+# A disposable emulator signer. The public workflow never accesses the release key.
+pass=$(openssl rand -hex 32)
+echo "::add-mask::$pass"
+export VITREO_STORE_PASSWORD="$pass" VITREO_KEY_PASSWORD="$pass" VITREO_KEY_ALIAS=ci
+keytool -genkeypair -alias ci -keyalg RSA -keysize 3072 -validity 30 -dname 'CN=AxiomOs CI Only' -storetype PKCS12 -keystore "$VITREO_STORE_FILE" -storepass:env VITREO_STORE_PASSWORD
 ./gradlew --no-daemon --console=plain :app:assembleRelease
 cp app/build/outputs/apk/release/*.apk out/AxiomOs-Launcher.apk
 cd out

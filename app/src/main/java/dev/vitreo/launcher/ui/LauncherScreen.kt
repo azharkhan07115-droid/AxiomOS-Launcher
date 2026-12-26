@@ -679,6 +679,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
     val safePanelTop by rememberUpdatedState(if (integratedBar) 8f else WindowInsets.statusBars.getTop(density) / density.density)
     val cancelCurrentDrag by rememberUpdatedState<() -> Unit>({ cancelDrag() })
     val finishCurrentDrag by rememberUpdatedState<() -> Unit>({ drop() })
+    val swipeToLibrary by rememberUpdatedState(geometry.rows >= 4 && !editing && drag == null && widgetDrag == null)
     val gestureModifier = Modifier.pointerInput(Unit) {
         // Observe before the home scroll container. It otherwise owns vertical
         // drags even when all rows fit, preventing the Spotlight gesture.
@@ -732,6 +733,17 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
                     }
                     if (!pulling && homeHorizontalSwipe(distance.x, distance.y, viewConfiguration.touchSlop)) break
                     distanceY = distance.y
+                    if (!pulling && panel == null && swipeToLibrary && !editingAtDown &&
+                        distance.y < -64.dp.toPx() && -distance.y > abs(distance.x) * 1.35f &&
+                        change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
+                        change.consume()
+                        val target = currentHomePages + 1
+                        scope.launch {
+                            if (currentAppearance.reducedEffects || economy) pager.scrollToPage(target)
+                            else pager.animateScrollToPage(target, animationSpec = tween(230, easing = FastOutSlowInEasing))
+                        }
+                        break
+                    }
                     if (panel != null && (pulling || distance.y > 24.dp.toPx() && distance.y > abs(distance.x))) {
                         change.consume()
                         if (!pulling) {
@@ -788,7 +800,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
     val controlMaterial = appearance.copy(frost = maxOf(.88f, appearance.frost),
         wallpaperDim = if (appearance.themePreset == 1) appearance.wallpaperDim
             else 1f - (1f - appearance.wallpaperDim) * .65f)
-    CompositionLocalProvider(LocalAppCatalog provides model.catalog, LocalCyberPhase provides cyberPhase, LocalGlass provides GlassEnvironment(frame, viewport, appearance, glassMotion, glassShaderReady),
+    CompositionLocalProvider(LocalAppCatalog provides model.catalog, LocalCyberPhase provides cyberPhase, LocalGlass provides GlassEnvironment(frame, viewport, appearance, if(economy) null else glassMotion, glassShaderReady),
         LocalCyberPalette provides palette, LocalHomeClock provides now,
         LocalGlassContentColor provides wallpaperText, LocalIconPacks provides PackEnvironment(model.iconPacks, ui.iconRevision),
         LocalHomeArrival provides HomeArrivalEnvironment(arrivalProgress, viewport.width, viewport.height,
@@ -833,7 +845,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
                     // Read the animation in the drawing phase. Rebuilding the entire
                     // workspace for every blur frame causes avoidable layout/recomposition.
                     alpha = if (opaqueScreen && surfaceProgress.floatValue >= .999f) 0f else 1f
-                    val blur = if (appearance.reducedEffects || opaqueScreen) 0f else maxOf(surfaceProgress.floatValue, menuBlur.value)
+                    val blur = if (economy || appearance.reducedEffects || opaqueScreen) 0f else maxOf(surfaceProgress.floatValue, menuBlur.value)
                     renderEffect = workspaceBlur.getOrNull((blur * workspaceBlur.size).roundToInt() - 1)
                 }) {
                 Box(Modifier.fillMaxSize().testTag("home_workspace")
@@ -849,7 +861,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
                         .onGloballyPositioned { workspaceBounds = it.boundsInRoot() })
                     if (!ui.ready) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
                     else HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = drag == null && widgetDrag == null && !modalPresent && !launching,
-                        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = if (appearance.reducedEffects) tween(0) else spring(dampingRatio = 1f, stiffness = 650f)),
+                        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = if (appearance.reducedEffects) tween(0) else if (economy) tween(170, easing = FastOutSlowInEasing) else spring(dampingRatio = 1f, stiffness = 650f)),
                         key = { page -> when (page) { 0 -> "today"; homePages + 1 -> "library"; else -> "home:$page" } },
                         beyondViewportPageCount = dev.vitreo.launcher.graphics.DevicePerformanceTier.beyondViewportPageCount) { page ->
                         // Keep adjacent pages warm without exposing their controls to

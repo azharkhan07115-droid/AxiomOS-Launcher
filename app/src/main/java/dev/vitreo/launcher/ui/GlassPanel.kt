@@ -86,11 +86,12 @@ fun GlassPanel(modifier: Modifier = Modifier, radius: Float = 28f, tint: Float =
         }
     }
     val context = LocalContext.current
+    val lean = dev.vitreo.launcher.graphics.DevicePerformanceTier.economy
     val renderer = remember(context) { GlassRenderer(context) }
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var placedPosition by remember { mutableStateOf(Offset.Zero) }
     val shape = remember(visualRadius) { RoundedCornerShape(visualRadius.dp) }
-    Box(modifier.then(gesture).shadow(if (classic) 3.dp else 6.dp, shape, clip = false,
+    Box(modifier.then(gesture).shadow(if (lean) 0.dp else if (classic) 3.dp else 6.dp, shape, clip = false,
         ambientColor = Color.Black.copy(alpha = if (classic) .08f else .10f), spotColor = Color.Black.copy(alpha = if (classic) .10f else .12f)).graphicsLayer {
         scaleX = 1f + light.value * if (classic) .003f else .008f; scaleY = scaleX
         rotationX = if (classic) 0f else (touch.y - .5f) * light.value * -2.5f
@@ -98,6 +99,9 @@ fun GlassPanel(modifier: Modifier = Modifier, radius: Float = 28f, tint: Float =
         cameraDistance = 16 * density
     }.clip(shape)) {
         Canvas(Modifier.matchParentSize().onGloballyPositioned {
+            // Sample the wallpaper once while a lower-memory device is moving pages.
+            // Reattach the lens at rest rather than rerasterizing it on every offset.
+            if (lean && glass.shaderReady?.value == false) return@onGloballyPositioned
             coordinates = it
             // Lazy layouts reuse LayoutCoordinates when a card moves. Observe the
             // position value as well, so scrolling invalidates its cached drawing.
@@ -108,13 +112,14 @@ fun GlassPanel(modifier: Modifier = Modifier, radius: Float = 28f, tint: Float =
             glass.motion?.value // Snapshot observation: invalidate drawing when its parent moves.
             // Parent graphics layers can move without a layout pass. Sample the current
             // screen position at draw time so the lens stays attached to the wallpaper.
+            val settled = glass.shaderReady?.value != false
             val layoutPosition = placedPosition // Subscribe only drawing to placement changes.
-            val position = coordinates?.takeIf { it.isAttached }?.positionOnScreen() ?: layoutPosition
+            val position = if (lean && !settled) layoutPosition else coordinates?.takeIf { it.isAttached }?.positionOnScreen() ?: layoutPosition
             renderer.configure(glass.frame, glass.viewport, glass.appearance, visualRadius, tint,
                 material == GlassMaterial.Regular, touch.x, touch.y, light.value, foregroundDark = color.luminance() < .4f)
             drawIntoCanvas {
                 renderer.draw(it.nativeCanvas, size.width.toInt(), size.height.toInt(), position.x, position.y,
-                    allowNewShader = glass.shaderReady?.value != false)
+                    allowNewShader = settled)
             }
         }
         CompositionLocalProvider(LocalGlassContentColor provides color, LocalContentColor provides color) { content() }

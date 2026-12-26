@@ -143,9 +143,9 @@ class GlassRenderer(private val context: Context) {
         val x = screenX - viewport.screenX
         val y = screenY - viewport.screenY
         var usedAgsl = false
-        // ZERO COMPRESSION: Full AGSL Liquid Glass refraction & dispersion runs on EVERY API 33+ device (2–16 GB RAM).
+        // Avoid per-fragment dispersion on large panels on memory-constrained phones.
         if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && !appearance.reducedEffects && !classic &&
-            (!DevicePerformanceTier.economy || (allowNewShader && width.toLong() * height <= 480000L)) &&
+            (!DevicePerformanceTier.economy || (allowNewShader && width.toLong() * height <= 125000L)) &&
             !shaderFailed && (runtime != null || allowNewShader)) {
             try {
                 val shader = runtime ?: Agsl.create(context).also { runtime = it }
@@ -171,12 +171,13 @@ class GlassRenderer(private val context: Context) {
             translatedBounds.set(x, y, x + width, y + height)
             canvas.save()
             canvas.translate(-x, -y)
-            if (!classic) {
+            val fastFrost = DevicePerformanceTier.economy && !allowNewShader
+            if (!classic && !fastFrost) {
                 paint.shader = shaders.fallbackSharp; paint.color = Color.WHITE
                 canvas.drawRoundRect(translatedBounds, radius, radius, paint)
             }
             val frost = if (classic) 1f else if (regular) max(.78f, appearance.frost) else appearance.frost
-            paint.shader = shaders.fallbackFrosted; paint.alpha = if (classic) 255 else (frost * 255).toInt()
+            paint.shader = shaders.fallbackFrosted; paint.alpha = if (classic || fastFrost) 255 else (frost * 255).toInt()
             canvas.drawRoundRect(translatedBounds, radius, radius, paint)
             canvas.restore()
 

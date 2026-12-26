@@ -283,6 +283,6 @@ fun LauncherTile(entry: HomeEntry, apps: Map<String, AppRecord>, iconSize: Dp, l
                 .padding(horizontal = 3.dp, vertical = 1.dp) else Modifier),
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             style = TextStyle(fontSize = 12.sp, lineHeight = if (cyber) TextUnit.Unspecified else 14.sp, color = contentColor, fontFamily = if (cyber) CyberFont else null,
-                shadow = if (contentColor == Color.White) Shadow(Color.Black.copy(alpha = .6f), blurRadius = 6f) else null))
+                shadow = if (contentColor == Color.White) Shadow(Color.Black.copy(alpha = .6f), blurRadius = if(dev.vitreo.launcher.graphics.DevicePerformanceTier.economy) 2f else 6f) else null))
     }
 }

@@ -16,9 +16,13 @@ for i in 1 2 3; do
   adb shell input swipe 85 1100 850 1100 360
   sleep 1
 done
-adb shell input swipe 540 1500 540 400 350
+adb shell am start -W -n "$pkg/dev.vitreo.launcher.MainActivity" >/dev/null
+sleep 2
+adb shell input swipe 540 1500 540 400 290
 sleep 2
 adb exec-out screencap -p > evidence/drawer.png
+adb shell uiautomator dump /sdcard/library.xml >/dev/null
+adb shell cat /sdcard/library.xml | grep 'All apps' >/dev/null || { echo 'Missing All apps after swipe up'; exit 1; }
 adb shell input keyevent BACK
 sleep 2
 adb shell dumpsys gfxinfo "$pkg" > evidence/frames.txt

@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(axiomcam)
+add_library(axiom_cam SHARED camera.cpp)
+target_compile_features(axiom_cam PRIVATE cxx_std_17)
+target_compile_options(axiom_cam PRIVATE -O3 -Wall)
+target_link_libraries(axiom_cam jnigraphics)

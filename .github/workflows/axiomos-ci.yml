@@ -2,6 +2,7 @@ name: AxiomOs Android verification
 
 on:
   push:
+    paths-ignore: ["camera/**", ".github/workflows/camera.yml", ".github/workflows/axiomos-ci.yml"]
     branches: [ main ]
   pull_request:
     branches: [ main ]

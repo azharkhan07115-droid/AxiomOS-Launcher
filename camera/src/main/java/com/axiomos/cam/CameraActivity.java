@@ -152,9 +152,13 @@ public class CameraActivity extends Activity implements TextureView.SurfaceTextu
         root.addView(bottom);
         root.setOnApplyWindowInsetsListener((v,in)->{
             Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-            root.setPadding(i.left,i.top,i.right,i.bottom);return in;
+            if(root.getPaddingLeft()!=i.left||root.getPaddingRight()!=i.right||root.getPaddingTop()!=i.top||root.getPaddingBottom()!=i.bottom){
+                root.setPadding(i.left,i.top,i.right,i.bottom);root.post(this::layout);
+            }return in;
         });
-        root.addOnLayoutChangeListener((v,l,t,r,bottom,ol,ot,or,ob)->layout());
+        root.addOnLayoutChangeListener((v,l,t,r,bottom,ol,ot,or,ob)->{
+            if(r-l!=or-ol || bottom-t!=ob-ot)layout();
+        });
         view.setOnTouchListener(new View.OnTouchListener(){
             final ScaleGestureDetector scale=new ScaleGestureDetector(CameraActivity.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
                 public boolean onScale(ScaleGestureDetector d){setZoom(zoom*d.getScaleFactor());return true;}});
@@ -173,6 +177,8 @@ public class CameraActivity extends Activity implements TextureView.SurfaceTextu
         boolean side=w>h;
         top.setLayoutParams(at(-1,50,Gravity.TOP));
         int bar=side?152:0;
+        bottom.setGravity(Gravity.CENTER);
+        bottom.setTranslationY(side?dp(23):0f);
         bottom.setPadding(dp(side?3:16),0,dp(side?3:16),0);
         bottom.setLayoutParams(at(side?bar:-1,side?-1:140,side?Gravity.END|Gravity.CENTER_VERTICAL:Gravity.BOTTOM));
         LinearLayout capture=(LinearLayout)bottom.getChildAt(1);

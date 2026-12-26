@@ -50,7 +50,14 @@ internal fun HomeWorkspace(page: HomeGridPage, rows: Int, rowHeight: Float, icon
                 origin = it.positionInRoot()
                 onContentBounds(Rect(origin, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())))
             }) {
-            if (page.clockPlacement != null || page.calendarPlacement != null) {
+            val hero = !editing && !cyber && !LocalGlass.current.appearance.iosClassic &&
+                page.clockPlacement?.let { it.column==0 && it.row==0 && it.columns==2 && it.rows==2 }==true &&
+                page.calendarPlacement?.let { it.column==2 && it.row==0 && it.columns==2 && it.rows==2 }==true &&
+                rowHeight >= 84 && density.fontScale <= 1.2f
+            if (hero) {
+                HomeTimeContent { tick -> CrystalHero(tick, Modifier.fillMaxWidth().height((rowHeight*2).dp)
+                    .testTag("home_builtin_widgets"), onClock, onCalendar) }
+            } else if (page.clockPlacement != null || page.calendarPlacement != null) {
                 Box(Modifier.fillMaxSize().testTag("home_builtin_widgets")) {
                     page.clockPlacement?.let { placement ->
                         key("widget:${placement.id}") {

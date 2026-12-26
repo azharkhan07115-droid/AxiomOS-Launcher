@@ -119,6 +119,12 @@ fun IosSwitch(checked: Boolean, enabled: Boolean = true) {
 @Composable
 fun IosGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     if (LocalCyber.current) { CyberPanel(modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth(), content = content) }; return }
+    if (!LocalGlass.current.appearance.iosClassic && !LocalGlass.current.appearance.opaquePanels) {
+        val shape=RoundedCornerShape(24.dp)
+        Column(modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface.copy(alpha=.78f))
+            .then(Modifier.rim(shape)),content=content)
+        return
+    }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(if (LocalGlass.current.appearance.iosClassic) 10.dp else 22.dp))
         .background(MaterialTheme.colorScheme.surface), content = content)
 }
@@ -132,6 +138,7 @@ fun IosRow(title: String, detail: String? = null, enabled: Boolean = true,
         .then(if (onClick != null) Modifier.clickable(interactions, null, enabled = enabled, onClick = onClick) else Modifier)
         .heightIn(min = 52.dp).padding(horizontal = 17.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically) {
+        if (!LocalCyber.current && !LocalGlass.current.appearance.iosClassic) RowGlyph(title)
         Text(title, Modifier.weight(1f), fontSize = if (LocalGlass.current.appearance.iosClassic) 17.sp else 16.sp,
             color = if (destructive) Color(0xffff453a) else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .45f))
         detail?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,

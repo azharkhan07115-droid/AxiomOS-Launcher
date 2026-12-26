@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class AppRecord(val id: String, val label: String, val packageName: String, val icon: Bitmap?,
-    val category: Int = -1, val monochromeIcon: Bitmap? = null, val iconRevision: Long = 0)
+    val category: Int = -1, val monochromeIcon: Bitmap? = null, val iconRevision: Long = 0, val installedAt: Long = 0)
 
 /** The adaptive foreground may be an opaque color plate. Only use the optional
  * Android monochrome layer for effects that tint the entire alpha mask. */
@@ -95,7 +95,7 @@ class AppCatalog(private val context: Context) {
         val reset = clearArtwork.getAndSet(false) || configuration != currentConfiguration
         val previous = if (reset) emptyMap() else artwork
         val collator = Collator.getInstance(Locale.ENGLISH)
-        val packageUpdates = mutableMapOf<String, Long>()
+        val packageUpdates = mutableMapOf<String, Pair<Long,Long>>()
         // LauncherApps supplies Android's effective component state, including icon aliases
         // enabled at runtime (Telegram, for example). ActivityInfo.enabled only describes
         // the manifest default: filtering it a second time hides those enabled aliases.
@@ -124,8 +124,8 @@ class AppCatalog(private val context: Context) {
                 checkActive()
                 val component = info.component
                 val id = component.flattenToString()
-                val updated = packageUpdates.getOrPut(component.packageName) {
-                    runCatching { pm.getPackageInfo(component.packageName, 0).lastUpdateTime }.getOrDefault(-1L)
+                val (updated,installed) = packageUpdates.getOrPut(component.packageName) {
+                    runCatching { pm.getPackageInfo(component.packageName, 0).let { it.lastUpdateTime to it.firstInstallTime } }.getOrDefault(-1L to 0L)
                 }
                 val label = runCatching { info.label().toString().trim() }.getOrDefault("")
                     .ifBlank { component.packageName }
@@ -136,7 +136,7 @@ class AppCatalog(private val context: Context) {
                         it.record.label == label && it.record.category == activity.applicationInfo.category
                 } ?: Artwork(updated, activity.iconResource, activity.labelRes,
                     AppRecord(id, label, component.packageName, null, activity.applicationInfo.category,
-                        iconRevision = ++nextRevision), info.icon)
+                        iconRevision = ++nextRevision, installedAt = installed), info.icon)
                 next[id] = source
                 source.record
             }.toList().sortedWith { a, b ->

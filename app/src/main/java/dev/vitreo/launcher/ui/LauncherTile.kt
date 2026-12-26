@@ -62,12 +62,13 @@ fun EntryIcon(entry: HomeEntry, apps: Map<String, AppRecord>, size: Dp, modifier
     val palette = LocalCyberPalette.current
     val shape = if (cyber) CyberShape else IconShape
     val inDock = LocalInDock.current
-    val hasBackplate = !inDock || !cyber
+    val crystal = !cyber && !appearance.iosClassic && size.value >= 28f && entry is HomeEntry.App
+    val hasBackplate = (!inDock || !cyber) && !crystal
     Box(modifier.size(size).testTag("icon_art:${entry.id}").then(
         if (hasBackplate) Modifier.shadow(size * .05f, shape, ambientColor = Color.Black.copy(alpha = .2f),
             spotColor = Color.Black.copy(alpha = .22f)).clip(shape)
             .then(if (cyber) Modifier.background(palette.panel).border(1.dp, palette.structural.copy(alpha = .7f), shape) else Modifier)
-        else Modifier.clip(shape)
+        else if (crystal) Modifier.crystalIcon(shape, size, appearance.opaquePanels) else Modifier.clip(shape)
     )) {
         if (entry is HomeEntry.Folder) {
             GlassPanel(Modifier.fillMaxSize(), radius = size.value * .235f, tint = if (appearance.iosClassic) .38f else .18f) {}

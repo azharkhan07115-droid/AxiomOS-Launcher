@@ -18,7 +18,7 @@ internal object BundledArtwork {
         cache.get(id) ?: runCatching {
             val decoded = checkNotNull(BitmapFactory.decodeResource(context.resources, id,
                 BitmapFactory.Options().apply { inScaled = false }))
-            val scale = minOf(1f, FULL_ICON_MAX_PX / maxOf(decoded.width, decoded.height))
+            val scale = minOf(1f, (if (DevicePerformanceTier.economy) 192f else FULL_ICON_MAX_PX) / maxOf(decoded.width, decoded.height))
             if (scale == 1f) decoded else Bitmap.createScaledBitmap(decoded,
                 (decoded.width * scale).toInt().coerceAtLeast(1),
                 (decoded.height * scale).toInt().coerceAtLeast(1), true).also { decoded.recycle() }

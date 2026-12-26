@@ -205,10 +205,10 @@ fun ThemeSettings(ui: LauncherViewModel.UiState, onAppearance: (Appearance) -> U
         val wallpapers by produceState<Map<Int, Bitmap>>(emptyMap(), context) {
             value = withContext(Dispatchers.Default) {
                 val store = WallpaperStore(context)
-                WALLPAPER_NAMES.indices.drop(4).associateWith(store::thumbnail)
+                (4..12).associateWith(store::thumbnail)
             }
         }
-        WALLPAPER_NAMES.indices.drop(4).chunked(2).forEach { ids ->
+        (4..12).chunked(2).forEach { ids ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ids.forEach { id ->
                     val title = WALLPAPER_NAMES[id]

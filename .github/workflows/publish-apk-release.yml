@@ -1,4 +1,4 @@
-name: Publish Direct APK Release
+name: Republish legacy preview manually
 
 on:
   workflow_dispatch:
@@ -7,11 +7,6 @@ on:
         description: "CI run ID containing AxiomOS-Pro-CPP20-apk artifact (leave empty for latest successful run)"
         required: false
         type: string
-  workflow_run:
-    workflows: ["AxiomOS Pro C++20 CI"]
-    types: [completed]
-    branches: [main]
-
 permissions:
   contents: write
   actions: read

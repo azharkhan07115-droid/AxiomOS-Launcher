@@ -19,9 +19,9 @@ fun VitreoTheme(style: Int = 0, preset: Int = 0, appearance: dev.vitreo.launcher
         secondary = palette.structural, background = palette.background, surface = palette.panel,
         surfaceVariant = palette.panel, onSurface = palette.text, onSurfaceVariant = palette.info.copy(alpha = .75f),
         outline = palette.structural.copy(alpha = .7f), error = palette.red)
-    else if (dark) darkColorScheme(primary = Color(0xff0a84ff), secondary = Color(0xff30d158),
-        background = Color.Black, surface = Color(0xff1c1c1e), surfaceVariant = Color(0xff2c2c2e),
-        onSurface = Color(0xfff5f5f7), onSurfaceVariant = Color(0xff98989d), outline = Color(0xff38383a))
+    else if (dark) darkColorScheme(primary = Color(0xff80caff), secondary = Color(0xff30d158),
+        background = Color(0xff06162c), surface = Color(0xff122c48), surfaceVariant = Color(0xff2c2c2e),
+        onSurface = Color(0xfff5f5f7), onSurfaceVariant = Color(0xffb5c9df), outline = Color(0xff38383a))
     else lightColorScheme(primary = Color(0xff007aff), secondary = Color(0xff34c759),
         background = Color(0xfff2f2f7), surface = Color.White, surfaceVariant = Color(0xffe5e5ea),
         onSurface = Color(0xff1c1c1e), onSurfaceVariant = Color(0xff626269), outline = Color(0xffc6c6c8))

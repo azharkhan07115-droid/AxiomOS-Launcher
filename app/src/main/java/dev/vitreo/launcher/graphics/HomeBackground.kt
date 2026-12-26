@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 /** One rendering path for the local fallback and Android's Home wallpaper. */
 object HomeBackground {
     fun render(frame: WallpaperFrame, appearance: Appearance, width: Int, height: Int, density: Float): Bitmap {
-        val scale = min(1f, 1600f / max(width, height).coerceAtLeast(1))
+        val scale = min(1f, (if (DevicePerformanceTier.economy) 1280f else 1600f) / max(width, height).coerceAtLeast(1))
         val w = (width * scale).roundToInt().coerceAtLeast(1)
         val h = (height * scale).roundToInt().coerceAtLeast(1)
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { bitmap ->

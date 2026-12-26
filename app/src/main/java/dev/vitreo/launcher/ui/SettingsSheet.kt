@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private enum class SettingsPage(val title: String) {
-    Root("Settings"), Home("Home Screen"), Wallpaper("Wallpaper"), Glass("Motion & Glass"),
+    Root("Settings"), Phone("Phone Settings"), Home("Home Screen"), Wallpaper("Wallpaper"), Glass("Motion & Glass"),
     Backup("Layout & Backup"), About("About AxiomOS"), Themes("Themes & Icons"), Controls("Control Center"), Lock("Lock Screen"), Library("App Library"), Notifications("Status Bar & Notifications"), Island("Dynamic Island"), Banners("Android Banners"), Keyboard("Keyboard")
 }
 
@@ -67,7 +67,7 @@ fun SettingsSheet(ui: LauncherViewModel.UiState, defaultHome: Boolean, onClose: 
     val reduced = LocalGlass.current.appearance.reducedEffects
     fun back() { page=if(page==SettingsPage.Banners) SettingsPage.Island else SettingsPage.Root }
     BackHandler(page != SettingsPage.Root) { back() }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().settingsBackdrop().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { if (page == SettingsPage.Root) onClose() else back() }) {
                 LauncherSymbol(Icons.Outlined.ChevronLeft, null, Modifier.size(22.dp))
@@ -96,10 +96,17 @@ fun SettingsSheet(ui: LauncherViewModel.UiState, defaultHome: Boolean, onClose: 
                                     LauncherSymbol(Icons.Outlined.Layers, null, Modifier.size(34.dp), tint = Color.White)
                                 }
                                 Column(Modifier.padding(start = 15.dp)) {
-                                    Text("AxiomOS", fontSize = 24.sp, fontWeight = FontWeight.Medium)
-                                    Text("Make yourself at home", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("AxiomOs Launcher", fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                                    Text("Personalize your home", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        IosGroup {
+                            IosRow("Phone Settings", "Android") { page=SettingsPage.Phone }
+                            IosDivider()
+                            val host = LocalContext.current
+                            IosRow("Axiom Space", "Private shortcuts") { host.startActivity(android.content.Intent(host,SpaceActivity::class.java)) }
                         }
                         IosSectionLabel("Home & appearance")
                         IosGroup {
@@ -131,6 +138,7 @@ fun SettingsSheet(ui: LauncherViewModel.UiState, defaultHome: Boolean, onClose: 
                         }
                         SettingsFootnote("Swipe down on Home for Search. Control Center opens with a short downward swipe from the upper-right area below Android's status bar.")
                     }
+                    SettingsPage.Phone -> PhonePanel()
                     SettingsPage.Keyboard -> KeyboardSettings()
                     SettingsPage.Home -> {
                         HomeAppearancePreview(ui)
@@ -257,6 +265,9 @@ fun SettingsSheet(ui: LauncherViewModel.UiState, defaultHome: Boolean, onClose: 
                             if (a.usePhoto) { IosDivider(); IosRow("Adjust Current Photo", enabled = !photoBusy, onClick = onEditPhoto) }
                         }
                         SettingsFootnote("Pinch to zoom, drag to position, or choose Fit to show the whole photo. Changes are applied only when you save.")
+                        IosSectionLabel("Anime Live  ·  GIF")
+                        ScenePicker(a,onAppearance)
+                        SettingsFootnote("Animation pauses in Battery Saver and Reduce Motion. Android Home sync and the lock screen use a still frame.")
                         IosSectionLabel("Collection")
                         WallpaperCollection(a, onAppearance)
                         IosSectionLabel("Readability")
@@ -290,7 +301,7 @@ fun SettingsSheet(ui: LauncherViewModel.UiState, defaultHome: Boolean, onClose: 
                             IosRow("Language", "English"); IosDivider()
                             IosRow("Export Diagnostics", onClick = onDiagnostics)
                         }
-                        SettingsFootnote("AxiomOS Launcher — personal offline edition. Identical 320 px icons, 180 px C++20 NEON frosted glass, full AGSL Liquid Glass refraction, and live blur across 2–16 GB RAM devices. Built on MIT-licensed Vitreo Launcher. Zero network permissions, updates, ads, or telemetry.")
+                        SettingsFootnote("AxiomOS Launcher — personal offline edition. Adaptive Liquid Glass, C++20 rendering and a lighter blur path for smaller devices. Built on MIT-licensed Vitreo Launcher. Zero network permissions, updates, ads, or telemetry.")
                     }
                     SettingsPage.Themes -> ThemeSettings(ui, onAppearance)
                 }
@@ -368,9 +379,9 @@ private fun HomeAppearancePreview(ui: LauncherViewModel.UiState) {
 private fun WallpaperCollection(a: Appearance, onAppearance: (Appearance) -> Unit) {
     val context = LocalContext.current
     val previews by produceState<List<android.graphics.Bitmap>>(emptyList()) {
-        value = withContext(Dispatchers.Default) { val store = WallpaperStore(context); WALLPAPER_NAMES.indices.map { store.thumbnail(it) } }
+        value = withContext(Dispatchers.Default) { val store = WallpaperStore(context); (0..13).map { store.thumbnail(it) } }
     }
-    WALLPAPER_NAMES.chunked(2).forEachIndexed { row, names ->
+    WALLPAPER_NAMES.take(14).chunked(2).forEachIndexed { row, names ->
         Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             names.forEachIndexed { column, title ->
                 val index = row * 2 + column

@@ -3,6 +3,7 @@
   <!-- Ordinary widget hosts use ACTION_APPWIDGET_BIND for explicit system authorization. -->
   <uses-permission android:name="android.permission.BIND_APPWIDGET" tools:ignore="ProtectedPermissions" />
   <uses-permission android:name="android.permission.SET_WALLPAPER" />
+  <uses-permission android:name="android.permission.USE_BIOMETRIC" />
   <!-- Read-only local radio transport indicator for Status Bar & Control Center Wi-Fi/Cellular icons.
        NO INTERNET permission: this app cannot send or receive any network traffic. -->
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -37,6 +38,7 @@
         <action android:name="android.service.notification.NotificationListenerService" />
       </intent-filter>
     </service>
+    <activity android:name=".ui.SpaceActivity" android:exported="false" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" />
     <activity android:name=".lock.LockScreenActivity"
         android:exported="false" android:launchMode="singleTask"
         android:taskAffinity="${applicationId}.lock" android:excludeFromRecents="true"

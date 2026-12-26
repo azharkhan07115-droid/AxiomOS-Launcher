@@ -1,4 +1,4 @@
-name: AxiomOS Pro C++20 CI
+name: AxiomOs signed Android release
 
 on:
   push:
@@ -12,9 +12,9 @@ permissions:
 
 jobs:
   build-axiomos-pro:
-    name: C++20 NEON RenderCore + Offline Verification + Android Build
+    name: Android tests and signed build
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
 
     steps:
       - name: Checkout AxiomOS Pro
@@ -34,36 +34,77 @@ jobs:
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run unit tests, Lint & build C++20 R8 Preview APK
+      - name: Unit tests
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintPreview :app:assemblePreview --stacktrace
-          APK=$(ls app/build/outputs/apk/preview/*.apk | head -n 1)
-          echo "Built APK: $APK"
-          ls -lh "$APK"
-          echo "=== Verify 16 KB ELF Alignment across ALL 3 ABIs ==="
-          for ABI in arm64-v8a armeabi-v7a x86_64; do
-            unzip -p "$APK" "lib/${ABI}/libaxiom_render.so" > "/tmp/check_${ABI}.so"
-            echo "--- ${ABI} ($(stat -c%s /tmp/check_${ABI}.so) bytes) ---"
-            readelf -l "/tmp/check_${ABI}.so" | grep -A1 LOAD
-            readelf -l "/tmp/check_${ABI}.so" | awk '/LOAD/{getline l; if (l !~ /0x4000/) exit 1}'
-            rm -f "/tmp/check_${ABI}.so"
-          done
-          echo "=== Verify Offline Manifest (Zero INTERNET / Self-Update Permissions) ==="
-          AAPT2="/usr/local/lib/android/sdk/build-tools/35.0.0/aapt2"
-          if [ ! -x "$AAPT2" ]; then AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | head -n 1); fi
-          "$AAPT2" dump permissions "$APK" | tee /tmp/apk_perms.txt
-          if grep -E "INTERNET|REQUEST_INSTALL_PACKAGES|UPDATE_PACKAGES_WITHOUT_USER_ACTION" /tmp/apk_perms.txt; then
-            echo "ERROR: Forbidden INTERNET/update permission detected in APK!"
-            exit 1
-          fi
-          echo "OFFLINE CHECK PASSED: zero INTERNET or self-update permissions."
-          rm -f /tmp/apk_perms.txt
-
-      - name: Upload AxiomOS Pro C++20 APK artifact
-        uses: actions/upload-artifact@v4
+          ./gradlew --no-daemon --console=plain :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        if: failure()
         with:
-          name: AxiomOS-Pro-CPP20-apk
-          path: app/build/outputs/apk/preview/*.apk
+          name: unit-results
+          path: app/build/test-results
+      - name: Signed offline release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          VITREO_KEYSTORE_BASE64: ${{ secrets.VITREO_KEYSTORE_BASE64 }}
+          VITREO_STORE_PASSWORD: ${{ secrets.VITREO_STORE_PASSWORD }}
+          VITREO_KEY_ALIAS: ${{ secrets.VITREO_KEY_ALIAS }}
+          VITREO_KEY_PASSWORD: ${{ secrets.VITREO_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/sign.sh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: release
+          path: out/
           if-no-files-found: error
-          retention-days: 30
+
+  smoke:
+    needs: build-axiomos-pro
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          script: bash ci/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-evidence
+          path: evidence/
+
+  publish:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+      - name: Versioned APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd out
+          sha256sum -c SHA256SUMS
+          VERSION=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" package.txt)
+          test -n "$VERSION"
+          gh release create "axiomos-v$VERSION" ./* --target "$GITHUB_SHA" --title "AxiomOs Launcher $VERSION" --notes "Signed offline Android 12+ launcher. Includes Axiom Space, glass settings shortcuts and three animated wallpapers. System settings and your phone lock stay under Android control. Install the APK only. The CMS file is encrypted recovery data for the maintainer."

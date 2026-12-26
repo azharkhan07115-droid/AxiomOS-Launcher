@@ -34,7 +34,8 @@ object DevicePerformanceTier {
     @Volatile var totalRamGb: Float = 0f
         private set
 
-    val beyondViewportPageCount: Int get() = tier.beyondViewportPageCount
+    val beyondViewportPageCount: Int get() = if (economy) 0 else 1
+    val economy get() = tier != RamCacheTier.ULTRA
 
     fun init(context: Context) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager

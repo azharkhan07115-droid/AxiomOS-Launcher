@@ -17,7 +17,7 @@ class StateStore(context: Context) {
 
     fun load(): Loaded = synchronized(ioLock) {
         // openRead also restores AtomicFile's .bak after interrupted writes.
-        if (!file.exists() && !File(file.path + ".bak").exists()) return@synchronized Loaded(LauncherState())
+        if (!file.exists() && !File(file.path + ".bak").exists()) return@synchronized Loaded(LauncherState(appearance = dev.vitreo.launcher.core.Appearance(palette=13, interfaceStyle=2, syncWallpaper=false)))
         return@synchronized try { Loaded(atomic.openRead().use { StateCodec.decode(readLimited(it)) }) }
         catch (e: Exception) {
             val recovery = File(file.parentFile, "layout-corrupt-${System.currentTimeMillis()}.json")

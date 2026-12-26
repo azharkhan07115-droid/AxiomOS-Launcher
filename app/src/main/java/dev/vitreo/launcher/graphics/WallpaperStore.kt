@@ -83,7 +83,7 @@ class WallpaperStore(private val context: Context) {
     fun thumbnail(palette: Int): Bitmap {
         val key = "${context.filesDir.absolutePath}:$palette"
         thumbnails.get(key)?.let { return it }
-        val source = procedural(palette, maxSide = 640)
+        val source = procedural(palette, maxSide = 384)
         val factor = min(1f, 640f / max(source.width, source.height))
         val preview = Bitmap.createScaledBitmap(source, max(1, (source.width * factor).roundToInt()),
             max(1, (source.height * factor).roundToInt()), true)
@@ -189,6 +189,10 @@ class WallpaperStore(private val context: Context) {
         }
 
         fun builtinResource(palette: Int): Int? = when (palette) {
+            13 -> R.drawable.axiom_lake
+            14 -> R.raw.axiom_sakura
+            15 -> R.raw.axiom_rail
+            16 -> R.raw.axiom_sky
             4 -> R.drawable.wallpaper_neon_rider
             5 -> R.drawable.wallpaper_digital_dusk
             6 -> R.drawable.wallpaper_neural_pearl

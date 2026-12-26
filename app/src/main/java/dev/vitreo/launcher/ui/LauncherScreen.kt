@@ -129,7 +129,10 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
     val suggestions = remember(ui.apps, ui.recentApps, ui.layout.dock) {
         (ui.recentApps + ui.layout.dock + ui.apps.map { it.id }).distinct().mapNotNull(apps::get)
     }
-    val appearance = ui.layout.appearance.copy(reducedEffects = ui.layout.appearance.reducedEffects || ui.powerSaver)
+    val economy = dev.vitreo.launcher.graphics.DevicePerformanceTier.economy || ui.powerSaver
+    val appearance = remember(ui.layout.appearance, ui.powerSaver) {
+        ui.layout.appearance.copy(reducedEffects = ui.layout.appearance.reducedEffects || ui.powerSaver)
+    }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var navigatingForward by remember { mutableStateOf(true) }
@@ -147,6 +150,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
     val modalPresent = sheet != null || actionTarget != null || choiceSheet != null
     var editing by remember { mutableStateOf(false) }
     var todayEditing by remember { mutableStateOf(false) }
+    val locations = remember { IntArray(2) to IntArray(2) }
     var viewport by remember { mutableStateOf(Viewport()) }
     var rootPosition by remember { mutableStateOf(Offset.Zero) }
     var workspaceSize by remember { mutableStateOf(IntSize(1080, 1800)) }
@@ -764,13 +768,15 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
         homeResumed && !launching && !pager.isScrollInProgress && arrivalProgress.value >= 1f &&
             (reveal <= .001f || reveal >= .999f)
     }
-    val workspaceBlur = remember(density.density) {
+    val workspaceBlur = remember(density.density, economy) {
+        if (economy) emptyList() else
         List(12) { index ->
             val radius = with(density) { 20.dp.toPx() } * (index + 1) / 12
             BlurEffect(radius, radius, TileMode.Clamp)
         }
     }
-    val menuBlurEffects = remember(density.density) {
+    val menuBlurEffects = remember(density.density, economy) {
+        if (economy) emptyList() else
         List(12) { index ->
             val radius = with(density) { 9.dp.toPx() } * (index + 1) / 12
             BlurEffect(radius, radius, TileMode.Clamp)
@@ -796,7 +802,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
             this[DockVisibilityKey] = dockVisibility.value
         }
             .then(gestureModifier).onGloballyPositioned { coordinates ->
-                val screen = IntArray(2); val window = IntArray(2)
+                val screen = locations.first; val window = locations.second
                 localView.getLocationOnScreen(screen); localView.getLocationInWindow(window)
                 val origin = coordinates.positionInWindow()
                 viewport = Viewport(coordinates.size.width.toFloat(), coordinates.size.height.toFloat(),
@@ -806,6 +812,9 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
                 rootPosition = coordinates.positionInRoot()
             }) {
             background?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().graphicsLayer { alpha = localBackgroundAlpha.value }, contentScale = ContentScale.Crop) }
+            if (!appearance.usePhoto && appearance.palette in 14..16 && !appearance.reducedEffects && homeResumed) {
+                SceneAnimation(appearance.palette, appearance.wallpaperDim, !modalPresent && !editing && !launching && !pager.isScrollInProgress && onHomePage)
+            }
             if (appearance.themePreset == 1) {
                 Box(Modifier.fillMaxSize().testTag("cyber_backdrop"))
                 if (appearance.cyberImmersive && appearance.cyberEffects && !appearance.reducedEffects && sheet == null) CyberAmbient()
@@ -1010,7 +1019,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
             }, origin = folderAnchor, onClose = ::closeSurface, progressChanged = { surfaceProgress.floatValue = it }, forward = navigatingForward, openingState = panelOpeningProgress) { current ->
                 Box(Modifier.fillMaxSize().then(if (actionTarget != null || choiceSheet != null) Modifier.clearAndSetSemantics {} else Modifier)
                     .graphicsLayer {
-                        val b = if (appearance.reducedEffects) 0f else menuBlur.value
+                        val b = if (appearance.reducedEffects || economy) 0f else menuBlur.value
                         renderEffect = if (b <= .001f) null
                             else menuBlurEffects[((b * menuBlurEffects.size).roundToInt() - 1).coerceIn(0, menuBlurEffects.lastIndex)]
                     }) {

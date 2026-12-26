@@ -133,7 +133,7 @@ class GlassRenderer(private val context: Context) {
                 else .18f)
         val materialColor = if (classic) {
             if (materialDark) Color.rgb(28, 28, 30) else Color.rgb(246, 246, 248)
-        } else if (materialDark) Color.rgb(20, 22, 28) else Color.rgb(248, 250, 254)
+        } else if (materialDark) Color.rgb(10, 32, 58) else Color.rgb(248, 250, 254)
         if (appearance.opaquePanels || f == null || viewport.width <= 1f) {
             paint.shader = null; paint.color = materialColor
             canvas.drawRoundRect(bounds, radius, radius, paint)
@@ -145,6 +145,7 @@ class GlassRenderer(private val context: Context) {
         var usedAgsl = false
         // ZERO COMPRESSION: Full AGSL Liquid Glass refraction & dispersion runs on EVERY API 33+ device (2–16 GB RAM).
         if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && !appearance.reducedEffects && !classic &&
+            (!DevicePerformanceTier.economy || (allowNewShader && width.toLong() * height <= 480000L)) &&
             !shaderFailed && (runtime != null || allowNewShader)) {
             try {
                 val shader = runtime ?: Agsl.create(context).also { runtime = it }

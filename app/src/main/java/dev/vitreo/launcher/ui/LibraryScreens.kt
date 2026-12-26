@@ -141,11 +141,18 @@ fun AppLibrary(records: List<AppRecord>, apps: Map<String, AppRecord>, suggestio
     onCategory: (String, List<AppRecord>, Rect?) -> Unit) {
     val ink = LocalGlassContentColor.current
     val cyber = LocalCyber.current
+    var categories by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val crystal = !cyber && !LocalGlass.current.appearance.iosClassic
+    if (crystal && !categories) {
+        CrystalDrawer(records, apps, onSearch, onLaunch, onActions) { categories = true }
+        return
+    }
     val groups = remember(records, suggestions) {
         listOf("Suggestions" to suggestions.take(8)) + records.groupBy { appGroup(it.label, it.packageName, it.category) }
             .toSortedMap().toList()
     }
     Column(Modifier.fillMaxSize().padding(horizontal = (if (cyber) 18f else IosDesign.HomeInset).dp, vertical = 12.dp).testTag("app_library")) {
+        if (crystal) TextButton(onClick = { categories = false }) { Text("All apps", color=ink) }
         GlassPanel(Modifier.fillMaxWidth().height(IosDesign.SearchHeight.dp).clickable(onClick = onSearch),
             radius = if (LocalGlass.current.appearance.iosClassic) 12f else 25f, tint = .16f, interactive = true) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {

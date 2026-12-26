@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
@@ -127,26 +129,39 @@ fun ClockWidgetCard(
                     }
                 }
             } else {
-                Canvas(Modifier.fillMaxSize().padding(14.dp)) {
-                    val r = min(size.width, size.height) * .44f
+                val digits = remember(isDark) {
+                    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = if (isDark) android.graphics.Color.WHITE else 0xff17181c.toInt()
+                        textAlign = android.graphics.Paint.Align.CENTER
+                        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                    }
+                }
+                Canvas(Modifier.fillMaxSize().padding(7.dp)) {
+                    val r = min(size.width, size.height) * .49f
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val dialColor = if (isDark) Color(0xff151518) else Color(0xfff7f7f5)
                     val tickPrimary = if (isDark) Color.White else Color(0xff1c1c1e)
                     val tickSecondary = if (isDark) Color(0xff636366) else Color(0xff8e8e93)
                     val handColor = if (isDark) Color.White else Color(0xff1c1c1e)
                     drawCircle(dialColor, r, center)
-                    repeat(12) { i ->
-                        val angle = i * PI / 6
-                        val isCardinal = i % 3 == 0
-                        val inner = r * if (isCardinal) .78f else .84f
-                        val outer = r * .93f
-                        drawLine(
-                            color = if (isCardinal) tickPrimary else tickSecondary,
-                            start = center + Offset((sin(angle) * inner).toFloat(), (-cos(angle) * inner).toFloat()),
-                            end = center + Offset((sin(angle) * outer).toFloat(), (-cos(angle) * outer).toFloat()),
-                            strokeWidth = if (isCardinal) 2.5.dp.toPx() else 1.2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
+                    val detailed = r >= 43.dp.toPx()
+                    repeat(if (detailed) 60 else 12) { i ->
+                        val angle = i * PI / (if (detailed) 30 else 6)
+                        val major = !detailed || i % 5 == 0
+                        val inner = r * if (major) .86f else .91f
+                        val outer = r * .95f
+                        val direction = Offset(sin(angle).toFloat(), -cos(angle).toFloat())
+                        drawLine(if (major) tickPrimary else tickSecondary, center + direction * inner,
+                            center + direction * outer, if (major) 1.4.dp.toPx() else .65.dp.toPx(), StrokeCap.Round)
+                    }
+                    if (detailed) drawIntoCanvas { canvas ->
+                        digits.textSize = r * .226f
+                        val baseline = center.y - (digits.ascent() + digits.descent()) / 2
+                        for (i in 1..12) {
+                            val angle = i * PI / 6
+                            canvas.nativeCanvas.drawText(i.toString(), center.x + sin(angle).toFloat() * r * .70f,
+                                baseline - cos(angle).toFloat() * r * .70f, digits)
+                        }
                     }
                     fun hand(angle: Double, length: Float, width: Float, color: Color, tail: Float = 0f) {
                         val start = if (tail > 0f) center - Offset((sin(angle) * tail).toFloat(), (-cos(angle) * tail).toFloat()) else center
@@ -156,7 +171,7 @@ fun ClockWidgetCard(
                     val minute = calendar.get(Calendar.MINUTE)
                     val hour = calendar.get(Calendar.HOUR)
                     hand((hour + minute / 60.0) * PI / 6, r * .52f, 3.6.dp.toPx(), handColor)
-                    hand(minute * PI / 30, r * .75f, 2.6.dp.toPx(), handColor)
+                    hand(minute * PI / 30, r * .59f, 2.6.dp.toPx(), handColor)
                     if (secondsVisible) {
                         val sec = calendar.get(Calendar.SECOND)
                         hand(sec * PI / 30, r * .84f, 1.2.dp.toPx(), Color(0xffff9f0a), tail = r * .22f)
@@ -232,39 +247,28 @@ fun CalendarWidgetCard(
                     }
                 }
             } else {
-                BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)) {
+                BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
                     val fontScale = LocalDensity.current.fontScale
-                    val captionSize = minOf(13f, maxHeight.value * .15f / fontScale)
-                    val daySize = minOf(52f, maxHeight.value * .50f / fontScale)
-
-                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            text = dayOfWeek,
-                            fontSize = captionSize.sp,
-                            lineHeight = (captionSize * 1.2f).sp,
-                            color = Color(0xffff3b30),
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = .4.sp,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = dayOfMonth,
-                            fontSize = daySize.sp,
-                            lineHeight = (daySize * 1.05f).sp,
-                            fontWeight = FontWeight.Light,
-                            color = if (isDark) Color.White else Color(0xff1c1c1e),
-                            maxLines = 1
-                        )
-                        Text(
-                            text = monthYear,
-                            fontSize = captionSize.sp,
-                            lineHeight = (captionSize * 1.2f).sp,
-                            color = if (isDark) Color(0xff98989d) else Color(0xff8e8e93),
-                            fontWeight = FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
+                    val caption = minOf(13f, maxHeight.value * .15f / fontScale, maxWidth.value / (6.3f * fontScale))
+                    val number = minOf(58f, maxHeight.value * .49f / fontScale, maxWidth.value / (1.5f * fontScale))
+                    val ink = if (isDark) Color.White else Color(0xff15151a)
+                    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                    val widthPx = constraints.maxWidth
+                    val style = TextStyle(fontSize = caption.sp, lineHeight = (caption * 1.2f).sp,
+                        fontWeight = FontWeight.SemiBold)
+                    fun fits(s: String) = measurer.measure(s, style, maxLines = 1, softWrap = false).size.width <= widthPx
+                    val weekday = if (fits(dayOfWeek)) dayOfWeek else SimpleDateFormat("EEE", locale).format(Date(now)).uppercase(locale)
+                    val shortDate = SimpleDateFormat("MMM yyyy", locale).format(Date(now))
+                    val month = when {
+                        fits(monthYear) -> monthYear
+                        fits(shortDate) -> shortDate
+                        else -> SimpleDateFormat("MM/yy", locale).format(Date(now))
+                    }
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                        Text(weekday, style = style, color = if (isDark) Color(0xffff6762) else Color(0xffc62426), maxLines = 1)
+                        Text(dayOfMonth, fontSize = number.sp, lineHeight = (number * 1.08f).sp,
+                            fontWeight = FontWeight.Light, color = ink, maxLines = 1, letterSpacing = (-1).sp)
+                        Text(month, style = style, color = ink.copy(alpha = .82f), maxLines = 1)
                     }
                 }
             }

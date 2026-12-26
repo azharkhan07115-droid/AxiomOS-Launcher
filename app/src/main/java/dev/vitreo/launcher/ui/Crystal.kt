@@ -37,11 +37,13 @@ import java.util.*
 
 private val edge = Brush.linearGradient(listOf(Color(0xe5ffffff),Color(0x518bb9ec),Color(0x31b3ddff),Color(0x9bc0e6ff),Color(0xbeffffff)))
 internal fun Modifier.rim(shape:Shape)=border(1.dp,edge,shape)
-private val sheen=Brush.verticalGradient(listOf(Color(0x78ceeaff),Color(0x57255086),Color(0x86051c37),Color(0x924470a7)))
-internal fun Modifier.crystalIcon(shape:Shape,size:Dp,solid:Boolean):Modifier =
-    clip(if(dev.vitreo.launcher.graphics.DevicePerformanceTier.economy) RoundedCornerShape(24) else shape).background(if(solid) Color(0xff0e2d50) else Color(0x5916355e))
-        .background(sheen).rim(if(dev.vitreo.launcher.graphics.DevicePerformanceTier.economy) RoundedCornerShape(24) else shape)
-        .padding(size*.123f).clip(if(dev.vitreo.launcher.graphics.DevicePerformanceTier.economy) RoundedCornerShape(24) else IconShape)
+private val lensEdge = Brush.verticalGradient(listOf(Color(0x9affffff),Color(0x20ffffff),Color(0x48ffffff)))
+// Full-bleed mask shared by native, themed and user-installed artwork.
+internal fun Modifier.crystalIcon(shape: Shape, solid: Boolean): Modifier {
+    val mask = if (dev.vitreo.launcher.graphics.DevicePerformanceTier.economy) RoundedCornerShape(23) else shape
+    return clip(mask).background(if (solid) Color(0xff263b54) else Color(0x48264263))
+        .border(.7.dp, lensEdge, mask)
+}
 
 @Composable internal fun Modifier.settingsBackdrop():Modifier {
     val env=LocalGlass.current

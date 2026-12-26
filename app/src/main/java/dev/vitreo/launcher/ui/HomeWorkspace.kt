@@ -45,6 +45,13 @@ internal fun HomeWorkspace(page: HomeGridPage, rows: Int, rowHeight: Float, icon
             val offset = animateIntOffsetAsState(target, if (reduced) tween(0) else LauncherMotion.panel(cyber), label = "home cell")
             return Modifier.offset { offset.value }
         }
+        // Keep the grid hit targets in the original slots, but center the faces
+        // so taller rows and larger font scales never stretch a square widget.
+        fun face(p: HomeWidgetPlacement): Modifier {
+            if (cyber || p.columns != p.rows) return Modifier.fillMaxSize()
+            val side = minOf(cellWidth * p.columns - widgetGutter * 2, (rowHeight * p.rows).dp - 12.dp)
+            return Modifier.size(side.coerceAtLeast(1.dp))
+        }
         val scrollable = (rows * rowHeight).dp > maxHeight + 1.dp
         Box(Modifier.fillMaxWidth().then(if (scrollable) Modifier.verticalScroll(scroll) else Modifier)
             .height((rows * rowHeight).dp).onGloballyPositioned {
@@ -52,7 +59,7 @@ internal fun HomeWorkspace(page: HomeGridPage, rows: Int, rowHeight: Float, icon
                 origin.value = position
                 onContentBounds(Rect(position, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())))
             }) {
-            val hero = !editing && !cyber && !LocalGlass.current.appearance.iosClassic &&
+            val hero = LocalGlass.current.appearance.mediaIntegration && !editing && !cyber && !LocalGlass.current.appearance.iosClassic &&
                 page.clockPlacement?.let { it.column==0 && it.row==0 && it.columns==2 && it.rows==2 }==true &&
                 page.calendarPlacement?.let { it.column==2 && it.row==0 && it.columns==2 && it.rows==2 }==true &&
                 rowHeight >= 84 && density.fontScale <= 1.2f
@@ -71,7 +78,7 @@ internal fun HomeWorkspace(page: HomeGridPage, rows: Int, rowHeight: Float, icon
                                     alpha = if (draggedWidget == placement.id) .25f else (p * 3).coerceIn(0f, 1f)
                                     translationY = (1f - p) * 24.dp.toPx()
                                 }) {
-                                HomeTimeContent { ClockWidgetCard(it, Modifier.fillMaxSize(), onClock, editing, onEdit = { onEditBuiltin?.invoke("clock") }) }
+                                HomeTimeContent { ClockWidgetCard(it, face(placement).align(androidx.compose.ui.Alignment.Center), onClock, editing, onEdit = { onEditBuiltin?.invoke("clock") }) }
                             }
                             DisposableEffect(placement.id) { onDispose { onBounds("widget:${placement.id}", null) } }
                         }
@@ -86,7 +93,7 @@ internal fun HomeWorkspace(page: HomeGridPage, rows: Int, rowHeight: Float, icon
                                     alpha = if (draggedWidget == placement.id) .25f else (p * 3).coerceIn(0f, 1f)
                                     translationY = (1f - p) * 24.dp.toPx()
                                 }) {
-                                HomeTimeContent { CalendarWidgetCard(it, Modifier.fillMaxSize(), onCalendar, editing, onEdit = { onEditBuiltin?.invoke("calendar") }) }
+                                HomeMinuteContent { CalendarWidgetCard(it, face(placement).align(androidx.compose.ui.Alignment.Center), onCalendar, editing, onEdit = { onEditBuiltin?.invoke("calendar") }) }
                             }
                             DisposableEffect(placement.id) { onDispose { onBounds("widget:${placement.id}", null) } }
                         }

@@ -85,6 +85,7 @@ val HomeRowsKey = SemanticsPropertyKey<Int>("HomeRows")
 val HomeRevealSerialKey = SemanticsPropertyKey<Int>("HomeRevealSerial")
 val DockVisibilityKey = SemanticsPropertyKey<Float>("DockVisibility")
 private sealed interface Sheet {
+    data object Recent : Sheet
     data object Search : Sheet
     data object LibrarySearch : Sheet
     data object Settings : Sheet
@@ -902,7 +903,8 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
                         translationY = (1f - p) * size.height
                     }) {
                     HomePageControl({ pager.currentPage + pager.currentPageOffsetFraction }, homePages,
-                        editing || (homePages > 1 && pager.isScrollInProgress), ::openSearch)
+                        editing || (homePages > 1 && pager.isScrollInProgress), ::openSearch,
+                        { pushPage(Sheet.Recent) }, if (appearance.controlCenter) ({ pushPage(Sheet.Controls) }) else null)
                     if (appearance.themePreset == 1 && dev.vitreo.launcher.core.CYBER_EFFECT_QUICKHACK_DOCK in appearance.cyberNightEffects) {
                         CyberQuickhackDock(
                             palette = palette,
@@ -1020,7 +1022,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
                 when (it) {
                     is Sheet.Folder -> SurfaceKind.Folder
                     is Sheet.Category -> SurfaceKind.Category
-                    Sheet.Search, Sheet.LibrarySearch -> SurfaceKind.Search
+                    Sheet.Search, Sheet.LibrarySearch, Sheet.Recent -> SurfaceKind.Search
                     Sheet.Controls -> SurfaceKind.Controls
                     Sheet.Notifications -> SurfaceKind.Notifications
                     else -> SurfaceKind.Page
@@ -1036,6 +1038,10 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
                     // A transparent/blurred background must never launch an app.
                     Box(Modifier.fillMaxSize().pointerInput(current) { detectTapGestures(onTap = { closeSurface() }) })
                     when (current) {
+                        Sheet.Recent -> RecentDeck(ui.recentApps, apps, ::closeSurface,
+                            { id -> closeSurface(); launch(id) },
+                            { closeSurface(); context.startActivity(Intent(context, SpaceActivity::class.java)) },
+                            { closeSurface(); openSearch() })
                         Sheet.Search, Sheet.LibrarySearch -> Spotlight(ui.apps, apps, suggestions, searchQuery, { searchQuery = it },
                             { focusManager.clearFocus(); keyboard?.hide(); sheet = null }, ::launch, ::actions,
                             current == Sheet.LibrarySearch, active = sheet == current)

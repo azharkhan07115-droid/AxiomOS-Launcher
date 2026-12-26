@@ -68,7 +68,7 @@ fun EntryIcon(entry: HomeEntry, apps: Map<String, AppRecord>, size: Dp, modifier
         if (hasBackplate) Modifier.shadow(size * .05f, shape, ambientColor = Color.Black.copy(alpha = .2f),
             spotColor = Color.Black.copy(alpha = .22f)).clip(shape)
             .then(if (cyber) Modifier.background(palette.panel).border(1.dp, palette.structural.copy(alpha = .7f), shape) else Modifier)
-        else if (crystal) Modifier.crystalIcon(shape, size, appearance.opaquePanels) else Modifier.clip(shape)
+        else if (crystal) Modifier.crystalIcon(shape, appearance.opaquePanels) else Modifier.clip(shape)
     )) {
         if (entry is HomeEntry.Folder) {
             GlassPanel(Modifier.fillMaxSize(), radius = size.value * .235f, tint = if (appearance.iosClassic) .38f else .18f) {}
@@ -280,11 +280,16 @@ fun LauncherTile(entry: HomeEntry, apps: Map<String, AppRecord>, iconSize: Dp, l
                 Icon(Icons.Outlined.Remove, "Remove $label", Modifier.size(17.dp), tint = Color(0xff303238))
             }
         }
-        if (labels) Text(label, Modifier.fillMaxWidth().padding(top = 6.dp, start = 1.dp, end = 1.dp)
+        if (labels) {
+            val labelSize = if (cyber) 12f else if (label.length > 10) 10.5f else if (label.length >= 8) 11f else 12f
+            Text(label, Modifier.fillMaxWidth().padding(top = 4.dp, start = 2.dp, end = 2.dp)
             .then(if (cyber) Modifier.background(palette.background.copy(alpha = .86f), androidx.compose.foundation.shape.CutCornerShape(3.dp))
                 .padding(horizontal = 3.dp, vertical = 1.dp) else Modifier),
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            style = TextStyle(fontSize = 12.sp, lineHeight = if (cyber) TextUnit.Unspecified else 14.sp, color = contentColor, fontFamily = if (cyber) CyberFont else null,
+            style = TextStyle(fontSize = labelSize.sp, letterSpacing = if (cyber) 0.sp else (-.15).sp,
+                fontWeight = if (cyber) null else androidx.compose.ui.text.font.FontWeight.Medium,
+                lineHeight = if (cyber) TextUnit.Unspecified else 14.sp, color = contentColor, fontFamily = if (cyber) CyberFont else null,
                 shadow = if (contentColor == Color.White) Shadow(Color.Black.copy(alpha = .6f), blurRadius = if(dev.vitreo.launcher.graphics.DevicePerformanceTier.economy) 2f else 6f) else null))
+        }
     }
 }

@@ -6,6 +6,9 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=com.axiomos.launcher
 activity="$pkg/dev.vitreo.launcher.MainActivity"
 mkdir -p evidence
+adb shell wm size 720x1600
+adb shell wm density 320
+sleep 2
 adb shell wm size
 adb shell getprop ro.hardware.egl
 adb shell grep MemTotal /proc/meminfo
@@ -20,7 +23,7 @@ collect(){
   grep -E 'Total frames|Janky frames:|^[0-9]+th percentile|Number Slow' "evidence/$label.txt" || true
 }
 drawer(){
-  adb shell input swipe 540 1500 540 400 290
+  adb shell input swipe 360 1020 360 320 290
   sleep 1.5
   adb shell input keyevent BACK
   sleep 1.5
@@ -37,9 +40,9 @@ sample(){
     sleep 2
     adb shell dumpsys gfxinfo "$app" reset >/dev/null
     for i in 1 2 3; do
-      adb shell input swipe 850 1100 85 1100 360
+      adb shell input swipe 625 770 70 770 360
       sleep 1.5
-      adb shell input swipe 85 1100 850 1100 360
+      adb shell input swipe 70 770 625 770 360
       sleep 1.5
     done
     collect "$app" "$label-pages"
@@ -67,13 +70,14 @@ adb exec-out screencap -p > evidence/home.png
 sample "$pkg" candidate
 adb shell am start -W -n "$activity" >/dev/null
 sleep 2
-adb shell input swipe 540 1500 540 400 290
+adb shell input swipe 360 1020 360 320 290
 sleep 2
 adb exec-out screencap -p > evidence/drawer.png
 adb shell uiautomator dump /sdcard/library.xml >/dev/null
 adb shell cat /sdcard/library.xml | grep "All apps" >/dev/null
 adb shell input keyevent BACK
 sleep 2
+python3 ci/home_ui.py
 adb logcat -b crash -d > evidence/crash.txt
 test "$(adb shell pidof "$pkg" | tr -d '\r')" = "$first"
 if grep -q "$pkg" evidence/crash.txt; then cat evidence/crash.txt; exit 1; fi

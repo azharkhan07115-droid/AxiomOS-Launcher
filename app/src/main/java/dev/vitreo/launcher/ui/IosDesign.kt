@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.FilterNone
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,10 +53,25 @@ internal fun Modifier.iosControlReveal(index: Int): Modifier {
 }
 
 @Composable
-internal fun HomePageControl(position: () -> Float, pages: Int, showPages: Boolean, onSearch: () -> Unit) {
+internal fun HomePageControl(position: () -> Float, pages: Int, showPages: Boolean, onSearch: () -> Unit, onRecent: () -> Unit, onControls: (() -> Unit)?) {
     val ink = LocalGlassContentColor.current
     val reduced = LocalGlass.current.appearance.reducedEffects
     Box(Modifier.fillMaxWidth().height(46.dp), contentAlignment = Alignment.Center) {
+        if (!showPages && !LocalCyber.current) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(46.dp).clickable(onClick = onRecent), contentAlignment = Alignment.Center) {
+                    GlassPanel(Modifier.size(32.dp), radius = 16f, tint = .24f) {
+                        LauncherSymbol(Icons.Outlined.FilterNone, "Recent apps", Modifier.align(Alignment.Center).size(16.dp), tint = ink)
+                    }
+                }
+                if (onControls != null) Box(Modifier.size(46.dp).clickable(onClick = onControls), contentAlignment = Alignment.Center) {
+                    GlassPanel(Modifier.size(32.dp), radius = 16f, tint = .24f) {
+                        LauncherSymbol(Icons.Outlined.Tune, "Control Center", Modifier.align(Alignment.Center).size(18.dp), tint = ink)
+                    }
+                }
+            }
+        }
         GlassPanel(radius = 18f, tint = if (LocalGlass.current.appearance.iosClassic) .28f else .14f, interactive = !showPages) {
             AnimatedContent(showPages, transitionSpec = {
                 (fadeIn(tween(if (reduced) 0 else 120)) togetherWith fadeOut(tween(if (reduced) 0 else 90)))

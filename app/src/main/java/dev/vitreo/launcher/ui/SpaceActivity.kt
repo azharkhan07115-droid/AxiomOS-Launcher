@@ -24,6 +24,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
@@ -206,7 +207,7 @@ class SpaceActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun Shortcuts(){
+    @Composable private fun ColumnScope.Shortcuts(){
         var edit by remember{mutableStateOf(false)}
         var selected by remember{mutableStateOf(prefs.getStringSet("apps",emptySet()).orEmpty().toSet())}
         val apps by produceState<List<Pair<String,String>>?>(null){

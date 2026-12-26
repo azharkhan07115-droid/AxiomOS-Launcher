@@ -3,6 +3,10 @@ package dev.vitreo.launcher.ui
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -61,12 +65,14 @@ internal fun HomePageControl(position: () -> Float, pages: Int, showPages: Boole
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).clickable(onClick = onRecent), contentAlignment = Alignment.Center) {
-                    GlassPanel(Modifier.size(32.dp), radius = 16f, tint = .24f) {
+                    Box(Modifier.size(32.dp).background(if (ink == Color.White) Color(0x70304465) else Color(0x80ffffff), CircleShape)
+                        .border(.75.dp, ink.copy(alpha = .32f), CircleShape)) {
                         LauncherSymbol(Icons.Outlined.FilterNone, "Recent apps", Modifier.align(Alignment.Center).size(16.dp), tint = ink)
                     }
                 }
                 if (onControls != null) Box(Modifier.size(46.dp).clickable(onClick = onControls), contentAlignment = Alignment.Center) {
-                    GlassPanel(Modifier.size(32.dp), radius = 16f, tint = .24f) {
+                    Box(Modifier.size(32.dp).background(if (ink == Color.White) Color(0x70304465) else Color(0x80ffffff), CircleShape)
+                        .border(.75.dp, ink.copy(alpha = .32f), CircleShape)) {
                         LauncherSymbol(Icons.Outlined.Tune, "Control Center", Modifier.align(Alignment.Center).size(18.dp), tint = ink)
                     }
                 }
@@ -91,7 +97,9 @@ internal fun HomePageControl(position: () -> Float, pages: Int, showPages: Boole
                                 Offset(size.width / 2 + (i - (count - 1) / 2f) * gap, size.height / 2))
                         }
                     }
-                } else Row(Modifier.height(32.dp).testTag("library_button").clickable(onClick = onSearch)
+                } else Row(Modifier.height(32.dp).testTag("library_button")
+                    .semantics { contentDescription = "Search installed apps" }
+                    .clickable(onClick = onSearch)
                     .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     LauncherSymbol(Icons.Outlined.Search, null, Modifier.size(14.dp), tint = ink)
                     val searchLabel = if (LocalCyber.current && dev.vitreo.launcher.core.CYBER_EFFECT_NETWATCH_SEARCH in LocalGlass.current.appearance.cyberNightEffects) {

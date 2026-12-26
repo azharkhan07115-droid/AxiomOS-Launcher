@@ -235,6 +235,20 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
             revealWidget = -1
         }
     }
+    // On balanced phones, keep at most one page on each side warm
+    // after the first draw. Avoid rebuilding grids on repeated swipes.
+    // Compact devices and battery saver keep the low-memory policy.
+    val tier = dev.vitreo.launcher.graphics.DevicePerformanceTier
+    val warm = tier.tier == dev.vitreo.launcher.graphics.RamCacheTier.BALANCED &&
+        !ui.powerSaver && ui.ready && !appearance.reducedEffects
+    var prefetched by remember(warm) { mutableStateOf(false) }
+    LaunchedEffect(warm) {
+        if (warm) {
+            delay(900)
+            snapshotFlow { !pager.isScrollInProgress }.first { it }
+            prefetched = true
+        }
+    }
     val onHomePage = pager.currentPage in 1..homePages
     val animateWorkspace = onHomePage && !modalPresent && !editing && !appearance.reducedEffects
     val homeUnlock = model.homeUnlock
@@ -861,7 +875,7 @@ fun LauncherScreen(model: LauncherViewModel, homeSerial: Int, appReturnSerial: I
                     else HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = drag == null && widgetDrag == null && !modalPresent && !launching,
                         flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = if (appearance.reducedEffects) tween(0) else if (economy) tween(170, easing = FastOutSlowInEasing) else spring(dampingRatio = 1f, stiffness = 650f)),
                         key = { page -> when (page) { 0 -> "today"; homePages + 1 -> "library"; else -> "home:$page" } },
-                        beyondViewportPageCount = dev.vitreo.launcher.graphics.DevicePerformanceTier.beyondViewportPageCount) { page ->
+                        beyondViewportPageCount = if (prefetched) 1 else tier.beyondViewportPageCount) { page ->
                         // Keep adjacent pages warm without exposing their controls to
                         // accessibility while another page owns the viewport.
                         Box(Modifier.fillMaxSize().then(if (page != pager.currentPage) Modifier.clearAndSetSemantics {} else Modifier)) {
